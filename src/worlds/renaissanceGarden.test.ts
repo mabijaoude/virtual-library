@@ -18,6 +18,7 @@ const hooks = vi.hoisted(() => ({
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
+  useLayoutEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); }
 }));
 vi.mock("@react-three/fiber", async (original) => ({
@@ -69,6 +70,28 @@ afterEach(() => {
   hooks.textures.forEach((texture) => texture.dispose());
   hooks.textures.clear();
   hooks.requests.length = 0;
+});
+
+it.each([false, true])("mounts both fountain basins and respects reduced motion (%s)", reducedMotion => {
+  const element = RenaissanceWorld({ quality: "lite", reducedMotion });
+  const scene = mountTestScene(() => (element.props as { children: ReactNode }).children, hooks);
+  mounted.push(scene);
+  const meshes = sceneMeshes(scene.root);
+  const streams = meshes.filter(m => m.geometry instanceof THREE.TubeGeometry) as THREE.InstancedMesh[];
+  const drops = meshes.filter(m => m.geometry instanceof THREE.SphereGeometry) as THREE.InstancedMesh[];
+  const pools = meshes.filter(m => m.geometry instanceof THREE.CircleGeometry);
+  expect(meshes).toHaveLength(6);
+  expect(streams.map(m => m.count)).toEqual([8, 8]);
+  expect(drops.map(m => m.count)).toEqual([64, 64]);
+  expect(pools).toHaveLength(2);
+  const matrices = drops.map(m => m.instanceMatrix.array.slice());
+  scene.step(0.12, 0.12);
+  for (const [i, pool] of pools.entries()) {
+    const time = (pool.material as THREE.ShaderMaterial).uniforms.time.value;
+    expect(time).toBeCloseTo(reducedMotion ? 0 : 0.12);
+    const moved = drops[i].instanceMatrix.array.some((n, j) => n !== matrices[i][j]);
+    expect(moved).toBe(!reducedMotion);
+  }
 });
 
 function overlaps(a: THREE.Box3, b: THREE.Box3) {

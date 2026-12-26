@@ -3,6 +3,7 @@ import { useTexture } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ResolvedQuality } from "./types";
+import { harborRig } from "./harborRig";
 
 type Props = {
   quality: ResolvedQuality;
@@ -217,8 +218,8 @@ function HarborWater({ quality, reducedMotion }: { quality: ResolvedQuality; red
       time: { value: 0 },
       motion: { value: reducedMotion ? 0 : 1 },
       nearColor: { value: new THREE.Color("#174b58") },
-      midColor: { value: new THREE.Color("#2f6870") },
-      horizonColor: { value: new THREE.Color("#587b79") },
+      midColor: { value: new THREE.Color("#355e68") },
+      horizonColor: { value: new THREE.Color("#5e747a") },
       sunColor: { value: new THREE.Color("#c9ad7d") }
     },
     vertexShader: `
@@ -282,26 +283,32 @@ function HarborWater({ quality, reducedMotion }: { quality: ResolvedQuality; red
         float crossingWavelets = sin(waterPosition.x * 0.72 + waterPosition.y * 0.46 + animatedTime * 0.19)
           * sin(waterPosition.x * -0.51 + waterPosition.y * 0.68 - animatedTime * 0.15);
         float surfaceVariation = broadTexture * 0.62 + fineTexture * 0.38 + crossingWavelets * 0.055;
-        float brokenCrest = smoothstep(0.76, 0.94, surfaceVariation);
+        // Long wind-driven ripples break up the reflection of the sails.
+        float ripples = smoothNoise(waterPosition * vec2(1.13, 8.1)
+          + vec2(animatedTime * 0.19, broadTexture * 6.0 - animatedTime * 0.42));
+        float brokenCrest = smoothstep(0.70, 0.99, ripples * 0.8 + surfaceVariation * 0.2);
 
         float middleBlend = smoothstep(0.02, 0.62, waterUv.y);
         float horizonBlend = smoothstep(0.58, 1.0, waterUv.y);
         vec3 color = mix(nearColor, midColor, middleBlend);
         color = mix(color, horizonColor, horizonBlend * 0.82);
-        color *= 0.94 + (surfaceVariation - 0.5) * 0.10;
+        color *= 0.92 + (surfaceVariation - 0.5) * 0.36 + (ripples - 0.5) * 0.53;
 
-        float brokenHighlight = brokenCrest * mix(0.025, 0.07, horizonBlend);
+        float brokenHighlight = brokenCrest * mix(0.29, 0.1, horizonBlend);
         brokenHighlight += max(0.0, wave) * 0.025;
         color = mix(color, sunColor, brokenHighlight);
         color = mix(color, horizonColor, smoothstep(0.88, 1.0, waterUv.y) * 0.28);
 
-        gl_FragColor = vec4(color, 1.0);
+        float horizonMask = 1.0 - smoothstep(0.52, 0.99, waterUv.y);
+        float sideMask = 1.0 - smoothstep(0.37, 0.5, abs(waterUv.x - 0.5));
+        gl_FragColor = vec4(color, horizonMask * sideMask);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `,
     side: THREE.DoubleSide,
-    transparent: false
+    transparent: true,
+    depthWrite: false
   }), [reducedMotion]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame(({ clock }) => {
@@ -350,7 +357,7 @@ function HarborQuays({ detailed }: { detailed: boolean }) {
 function HarborVessels({ detailed, reducedMotion }: { detailed: boolean; reducedMotion: boolean }) {
   return (
     <group>
-      <HarborBoat position={[-1.8, -0.72, -18.8]} rotationY={0.24} scale={1.1} sail="#e7d3a4" reducedMotion={reducedMotion} />
+      <HarborBoat position={[1.25, -0.72, -18.8]} rotationY={0.12} scale={1.1} sail="#e7d3a4" reducedMotion={reducedMotion} />
       <HarborBoat position={[10.6, -0.84, -27]} rotationY={-0.68} scale={detailed ? 0.92 : 0.75} sail="#d8b879" reducedMotion={reducedMotion} phase={1.7} />
       {detailed && <HarborBoat position={[-14.5, -0.88, -32]} rotationY={0.5} scale={0.72} sail="#ede0bd" reducedMotion={reducedMotion} phase={3.1} />}
     </group>
@@ -366,6 +373,8 @@ function HarborBoat({ position, rotationY, scale, sail, reducedMotion, phase = 0
   phase?: number;
 }) {
   const group = useRef<THREE.Group>(null);
+  const rig = useMemo(() => harborRig(sail), [sail]);
+  useEffect(() => () => rig.dispose(), [rig]);
   useFrame(({ clock }) => {
     if (!group.current || reducedMotion) return;
     group.current.position.y = position[1] + Math.sin(clock.elapsedTime * 0.36 + phase) * 0.045;
@@ -373,19 +382,8 @@ function HarborBoat({ position, rotationY, scale, sail, reducedMotion, phase = 0
   });
   return (
     <group ref={group} position={position} rotation-y={rotationY} scale={scale} raycast={() => null}>
-      <mesh rotation-z={Math.PI / 2} scale={[1, 1.85, 0.72]}>
-        <cylinderGeometry args={[0.32, 0.06, 2.6, 10, 1, false, 0, Math.PI]} />
-        <meshStandardMaterial color="#5a2e1b" roughness={0.78} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, 1.32, 0]}>
-        <cylinderGeometry args={[0.035, 0.055, 2.8, 10]} />
-        <meshStandardMaterial color="#4a2b1c" roughness={0.72} />
-      </mesh>
-      <mesh position={[0.05, 1.55, 0.03]} rotation-y={Math.PI / 2}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array([0, -0.95, 0, 0, 1.05, 0, 1.45, -0.75, 0]), 3]} />
-        </bufferGeometry>
-        <meshStandardMaterial color={sail} roughness={0.92} side={THREE.DoubleSide} />
+      <mesh geometry={rig} raycast={() => null}>
+        <meshStandardMaterial vertexColors roughness={0.81} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );

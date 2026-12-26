@@ -129,7 +129,13 @@ describe("library worlds", () => {
   it("keeps Art Deco shelving on the perimeter and its central circulation clear", () => {
     const world = getWorld("deco");
     expect(world.bays.every((bay) => Math.hypot(bay.position[0], bay.position[2]) >= 8)).toBe(true);
-    expect(world.obstacles).toEqual([{ minX: -1.05, maxX: 1.05, minZ: -1.05, maxZ: 1.05 }, { minX: -1.9, maxX: 1.9, minZ: 8.84, maxZ: 9.6 }]);
+    expect(world.obstacles.slice(0, 2)).toEqual([{ minX: -1.05, maxX: 1.05, minZ: -1.05, maxZ: 1.05 }, { minX: -1.9, maxX: 1.9, minZ: 8.84, maxZ: 9.6 }]);
+    expect(world.obstacles).toHaveLength(6);
+    for (const side of [-1, 1]) {
+      for (const [x, z] of [[2.65 * side, -2.65], [3.85 * side, -1.65]]) {
+        expect(world.obstacles.some(o => o.minX < x && x < o.maxX && o.minZ < z && z < o.maxZ)).toBe(true);
+      }
+    }
     expect(world.walkablePolygon).toHaveLength(8);
     expect(world.bays[4].position).toEqual([-6.75, 0, 5.05]);
     expect(world.bays[4].rotationY).toBe(3 * Math.PI / 4);
@@ -160,7 +166,9 @@ describe("library worlds", () => {
     const foundry = getWorld("foundry");
     expect(foundry.obstacles).toHaveLength(3);
     expect(foundry.obstacles[0]).toEqual({ minX: -2.25, maxX: 2.25, minZ: 2.65, maxZ: 4.1 });
-    expect(foundry.spawn.yaw).toBeLessThan(-1);
+    const [x, , z] = foundry.spawn.position;
+    expect(foundry.spawn.yaw).toBeCloseTo(Math.atan2(x, z - 3.35), 1);
+    expect(z - 3.35).toBeGreaterThan(Math.abs(x));
     expect(foundry.bays[5]).toMatchObject({ position: [-11.15, 0, 3.2], width: 3.2 });
     expect(foundry.bays[7]).toMatchObject({ position: [11.15, 0, 3.2], width: 3.2 });
   });
@@ -356,7 +364,10 @@ describe("library worlds", () => {
     expect(lunar.motion.jumpVelocity).toBeLessThan(arkship.motion.jumpVelocity);
     expect(lunar.cameraFar).toBeGreaterThan(arkship.cameraFar);
     expect(lunar.obstacles[0].maxX - lunar.obstacles[0].minX).toBeLessThan(4);
-    expect(arkship.obstacles).toHaveLength(3);
+    expect(arkship.obstacles).toHaveLength(6);
+    for (const [x, z] of [[7.75, 0], [7.15, -4.5], [7.15, 4.5], [0, -13]]) {
+      expect(arkship.obstacles.some(box => x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)).toBe(true);
+    }
     expect(arkship.obstacles[0].maxX - arkship.obstacles[0].minX).toBeGreaterThan(5);
     expect(arkship.obstacles[0].maxZ - arkship.obstacles[0].minZ).toBeLessThan(2);
     expect(arkship.boundary.style).toBe("starship");
@@ -392,7 +403,15 @@ describe("library worlds", () => {
     expect(alexandria.exterior.kind).toBe("harbor-diorama");
     expect(alexandria.boundary.style).toBe("alexandrian");
     expect(alexandria.boundary.barrierKind).toBe("doors");
-    expect(alexandria.obstacles).toEqual([{ minX: -1.28, maxX: 1.28, minZ: -1.28, maxZ: 1.28 }, { minX: -3.05, maxX: 3.05, minZ: 10.15, maxZ: 11.13 }]);
+    expect(alexandria.obstacles).toEqual(expect.arrayContaining([{ minX: -1.28, maxX: 1.28, minZ: -1.28, maxZ: 1.28 }, { minX: -3.05, maxX: 3.05, minZ: 10.15, maxZ: 11.13 }]));
+    const blocked = (x: number, z: number) => alexandria.obstacles.some(o =>
+      x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ);
+    for (const side of [-1, 1]) {
+      for (const [x, z] of [[3.75, -7], [4.5, -5.9], [5.9, -5.8], [3.4, -10.35], [6.8, -10.35]]) {
+        expect(blocked(side * x, z)).toBe(true);
+      }
+      for (let z = 8; z >= -10; z -= 0.25) expect(blocked(side * 1.9, z)).toBe(false);
+    }
     expect(WORLDS.filter((world) => world.displayArtifact === "scroll").map((world) => world.id)).toEqual(["alexandria"]);
   });
 

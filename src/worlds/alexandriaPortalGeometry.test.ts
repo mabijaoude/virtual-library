@@ -1,104 +1,30 @@
-import { readFileSync } from "node:fs";
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Object3D, Raycaster, Vector3 } from "three";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import architecture from "./alexandriaArchitecture.json";
+import { readModel } from "./test/decodedModel";
 
-type GlbNode = {
-  name?: string; mesh?: number; children?: number[]; extras?: { width?: number };
-  translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[];
-};
-type Glb = {
-  scene?: number; scenes: Array<{ nodes: number[] }>; nodes: GlbNode[];
-  meshes: Array<{ primitives: Array<{ attributes: { POSITION: number }; indices?: number; mode?: number }> }>;
-  accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }>;
-  bufferViews: Array<{ byteOffset?: number; byteLength: number; byteStride?: number; extensions?: {
-    EXT_meshopt_compression?: { byteOffset: number; byteLength: number; byteStride: number; count: number;
-      mode: "ATTRIBUTES" | "TRIANGLES" | "INDICES"; filter?: "NONE" | "OCTAHEDRAL" | "QUATERNION" | "EXPONENTIAL" };
-  } }>;
-};
-
-// Read the shipped triangles, not names or authored bounding boxes alone. The
-// optimizer joins these walls and cabinet surrounds into large material meshes.
 async function readPortalModel(tier: string) {
-  await MeshoptDecoder.ready;
-  const bytes = readFileSync(`public/worlds/assets/models/alexandria-${tier}.glb`);
-  let json: Glb | undefined;
-  let binary: Uint8Array | undefined;
-  for (let offset = 12; offset < bytes.length;) {
-    const length = bytes.readUInt32LE(offset), type = bytes.readUInt32LE(offset + 4);
-    const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === 0x4e4f534a) json = JSON.parse(data.toString("utf8")) as Glb;
-    if (type === 0x004e4942) binary = data;
-    offset += 8 + length;
-  }
-  if (!json || !binary) throw new Error("Expected a GLB with JSON and embedded geometry");
-  const model = json, payload = binary;
-  const objects = model.nodes.map((node) => {
-    const object = new Object3D();
-    if (node.matrix) {
-      object.matrix.fromArray(node.matrix);
-      object.matrixAutoUpdate = false;
-    } else {
-      if (node.translation) object.position.fromArray(node.translation);
-      if (node.rotation) object.quaternion.fromArray(node.rotation);
-      if (node.scale) object.scale.fromArray(node.scale);
-    }
-    return object;
-  });
-  model.nodes.forEach((node, index) => node.children?.forEach((child) => objects[index].add(objects[child])));
-  const scene = new Object3D();
-  model.scenes[model.scene ?? 0].nodes.forEach((index) => scene.add(objects[index]));
-  scene.updateMatrixWorld(true);
-  const named = (name: string) => {
-    const matches = model.nodes.flatMap((node, index) => node.name === name ? [{ node, object: objects[index] }] : []);
-    expect(matches, name).toHaveLength(1);
-    return matches[0];
-  };
-  const decodedViews = new Map<number, Uint8Array>();
-  const accessorValues = (index: number) => {
-    const accessor = model.accessors[index], view = model.bufferViews[accessor.bufferView];
-    const compressed = view.extensions?.EXT_meshopt_compression;
-    let data = decodedViews.get(accessor.bufferView);
-    if (!data) {
-      if (compressed) {
-        data = new Uint8Array(compressed.count * compressed.byteStride);
-        MeshoptDecoder.decodeGltfBuffer(data, compressed.count, compressed.byteStride,
-          payload.subarray(compressed.byteOffset, compressed.byteOffset + compressed.byteLength), compressed.mode, compressed.filter);
-      } else data = payload.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
-      decodedViews.set(accessor.bufferView, data);
-    }
-    const componentCount = accessor.type === "VEC3" ? 3 : accessor.type === "SCALAR" ? 1 : 0;
-    if (!componentCount) throw new Error(`Unexpected geometry accessor ${accessor.type}`);
-    const componentBytes = accessor.componentType === 5126 || accessor.componentType === 5125 ? 4
-      : accessor.componentType === 5122 || accessor.componentType === 5123 ? 2 : 1;
-    const values = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const read = (offset: number) => {
-      const type = accessor.componentType;
-      const value = type === 5126 ? values.getFloat32(offset, true) : type === 5125 ? values.getUint32(offset, true)
-        : type === 5123 ? values.getUint16(offset, true) : type === 5122 ? values.getInt16(offset, true)
-          : type === 5121 ? values.getUint8(offset) : values.getInt8(offset);
-      const divisor = !accessor.normalized ? 1 : type === 5120 ? 127 : type === 5121 ? 255
-        : type === 5122 ? 32767 : type === 5123 ? 65535 : 4294967295;
-      return Math.max(accessor.normalized ? -1 : -Infinity, value / divisor);
-    };
-    const stride = view.byteStride ?? compressed?.byteStride ?? componentBytes * componentCount;
-    return Array.from({ length: accessor.count * componentCount }, (_, valueIndex) => {
-      const element = Math.floor(valueIndex / componentCount), component = valueIndex % componentCount;
-      return read((accessor.byteOffset ?? 0) + element * stride + component * componentBytes);
-    });
-  };
+  const { model, named, accessorValues, matricesFor } = await readModel("alexandria", tier);
   const material = new MeshBasicMaterial({ side: DoubleSide });
   const surfaces: Mesh[] = [];
   const meshFor = (name: string) => {
-    const { node, object } = named(name);
-    if (node.mesh === undefined) throw new Error(`${name} has no geometry`);
-    return model.meshes[node.mesh].primitives.map((primitive) => {
+    const reference = named(name).node;
+    if (reference.mesh === undefined) throw new Error(`${name} has no geometry`);
+    const finish = model.meshes[reference.mesh].primitives[0].material;
+    // A cabinet post may be joined to the roof or retained as a GPU instance.
+    // Trace every triangle in this finish in its final world-space position.
+    return model.nodes.flatMap((node, index) => {
+      if (node.mesh === undefined) return [];
+      const primitives = model.meshes[node.mesh].primitives.filter(p => p.material === finish);
+      if (!primitives.length) return [];
+      const matrices = matricesFor(index);
+      return primitives.flatMap(primitive => matrices.map(matrix => ({ primitive, matrix })));
+    }).map(({ primitive, matrix }) => {
       expect(primitive.mode ?? 4, `${name} triangle primitive`).toBe(4);
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new Float32BufferAttribute(accessorValues(primitive.attributes.POSITION), 3));
       if (primitive.indices !== undefined) geometry.setIndex(accessorValues(primitive.indices));
-      geometry.applyMatrix4(object.matrixWorld);
+      geometry.applyMatrix4(matrix);
       const mesh = new Mesh(geometry, material);
       mesh.updateMatrixWorld(true);
       surfaces.push(mesh);

@@ -1,6 +1,6 @@
 import { useFrame, useLoader } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { InstancedBoxes } from "./shared";
 import type { ResolvedQuality } from "./types";
@@ -25,6 +25,7 @@ export function ModernMuseumExterior({ quality, reducedMotion, backplateUrl }: P
     <group name="Modern museum campus exterior" userData={{ exteriorMode: "museum-campus-diorama" }}>
       <CampusCyclorama backdrop={backdrop} />
       <MuseumGlazing quality={quality} />
+      {quality !== "cinematic" && <AtriumSunlight />}
       <MuseumTerrace quality={quality} reducedMotion={reducedMotion} />
       <hemisphereLight color="#eaf6ff" groundColor="#7f8b79" intensity={quality === "lite" ? 0.2 : 0.28} />
       <directionalLight position={[-18, 24, 12]} color="#fff3d5" intensity={quality === "cinematic" ? 0.82 : 0.62} castShadow={false} />
@@ -125,6 +126,44 @@ function MuseumGlazing({ quality }: { quality: ResolvedQuality }) {
   );
 }
 
+// Project the actual glazing rhythm and splayed roof lights onto the floor.
+// Only the compact path needs a substitute for the directional shadow map.
+function AtriumSunlight() {
+  return <mesh position={[0,0.03,0]} rotation-x={-Math.PI/2} raycast={() => null}>
+    <planeGeometry args={[21.02,18.63]} />
+    <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending}
+      vertexShader={`
+        varying vec2 at;
+        void main(){
+          vec4 world = modelMatrix * vec4(position,1.);
+          at = world.xz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }`}
+      fragmentShader={`
+        varying vec2 at;
+        float band(float v, float soft){return smoothstep(.054,.054+soft,abs(v));}
+        void main(){
+          float d = at.y+9.40;
+          float h = d*1.18;
+          float x = at.x-d*0.62;
+          float soft = .028+d*.019;
+          float muntin = mod(x+2.09,4.18)-2.09;
+          float light = smoothstep(.72,.83,h)*(1.-smoothstep(7.19,7.4,h))*
+            (1.-smoothstep(11.7,12.2,abs(x)))*band(muntin,soft)*band(h-2.78,soft)*band(h-5.38,soft);
+          vec2 roof = at - vec2(3.17,3.82);
+          float circle = length(vec2(abs(roof.x)-7.875,mod(roof.y,4.)-2.));
+          float well = (1.-smoothstep(.49,1.34,circle)) * (1.-smoothstep(7.6,8.15,abs(roof.y)));
+          float slot = (1.-smoothstep(2.72,2.93,abs(roof.x)))*
+            (1.-smoothstep(8.8,9.24,abs(roof.y))) *
+            band(roof.x,.18)*band(mod(roof.y+2.,4.)-2.,.16);
+          float shade = smoothstep(2.57,3.3,length(at))*
+            smoothstep(.55,1.8,length(at-vec2(-6.2,-5.7)))*
+            smoothstep(.55,1.84,length(at-vec2(6.2,5.7)));
+          gl_FragColor = vec4(1.,.86,.64,shade*(.16*light+.132*well+.096*slot));
+        }`} />
+  </mesh>;
+}
+
 function MuseumTerrace({ quality, reducedMotion }: { quality: ResolvedQuality; reducedMotion: boolean }) {
   const surfaces = useTexture({
     stoneMap: "/worlds/assets/materials/marble-color.webp",
@@ -132,10 +171,7 @@ function MuseumTerrace({ quality, reducedMotion }: { quality: ResolvedQuality; r
     stoneRoughness: "/worlds/assets/materials/marble-roughness.webp",
     concreteMap: "/worlds/assets/materials/shelf-concrete-color.webp",
     concreteNormal: "/worlds/assets/materials/shelf-concrete-normal.webp",
-    concreteRoughness: "/worlds/assets/materials/shelf-concrete-roughness.webp",
-    barkMap: "/worlds/assets/materials/shelf-wood-color.webp",
-    barkNormal: "/worlds/assets/materials/shelf-wood-normal.webp",
-    barkRoughness: "/worlds/assets/materials/shelf-wood-roughness.webp"
+    concreteRoughness: "/worlds/assets/materials/shelf-concrete-roughness.webp"
   });
   useEffect(() => {
     for (const [key, texture] of Object.entries(surfaces)) {
@@ -162,7 +198,7 @@ function MuseumTerrace({ quality, reducedMotion }: { quality: ResolvedQuality; r
       <InstancedBoxes transforms={terrace} color="#bcb6aa" map={surfaces.stoneMap} normalMap={surfaces.stoneNormal} roughnessMap={surfaces.stoneRoughness} normalScale={0.12} roughness={0.74} castShadow={false} />
       <ReflectingPool quality={quality} reducedMotion={reducedMotion} />
       <InstancedBoxes transforms={planters} color="#a9a59b" map={surfaces.concreteMap} normalMap={surfaces.concreteNormal} roughnessMap={surfaces.concreteRoughness} normalScale={0.16} roughness={0.78} castShadow={false} />
-      <CampusPlanting quality={quality} surfaces={surfaces} />
+      {/* Each planter receives its own branching canopy in both GLB tiers. */}
       <CampusPavilion surfaces={surfaces} quality={quality} />
       <CobaltSculpture />
     </group>
@@ -220,64 +256,6 @@ function ReflectingPool({ quality, reducedMotion }: { quality: ResolvedQuality; 
           <boxGeometry args={[0.28, 0.34, 13.8]} />
           <meshStandardMaterial color="#cbc3b4" roughness={0.68} />
         </mesh>
-      ))}
-    </group>
-  );
-}
-
-function CampusPlanting({
-  quality,
-  surfaces
-}: {
-  quality: ResolvedQuality;
-  surfaces: Record<string, THREE.Texture>;
-}) {
-  const detailed = quality !== "lite";
-  const trees = detailed
-    ? [[-8.8, -14.8, 3.8], [8.8, -15.4, 3.4], [-8.5, -22.0, 3.1], [8.7, -22.2, 3.6]]
-    : [[-8.8, -16.0, 3.4], [8.8, -19.0, 3.4]];
-  const canopy = [
-    [0, 0.8, 0, 0.34, 0.27, 0.32],
-    [-0.3, 0.72, 0.04, 0.29, 0.25, 0.27],
-    [0.31, 0.73, 0.02, 0.3, 0.24, 0.28],
-    [-0.12, 0.87, -0.23, 0.27, 0.23, 0.29],
-    [0.16, 0.88, 0.23, 0.26, 0.22, 0.27],
-    [-0.42, 0.79, -0.19, 0.22, 0.2, 0.23],
-    [0.43, 0.8, 0.18, 0.22, 0.19, 0.22],
-    [0.05, 0.95, -0.02, 0.23, 0.18, 0.22],
-    [0.02, 0.7, -0.34, 0.24, 0.2, 0.25]
-  ];
-  return (
-    <group>
-      {trees.map(([x, z, height], index) => (
-        <group key={`${x}-${z}`} position={[x, 0.7, z]}>
-          <mesh position={[0, height * 0.34, 0]}>
-            <cylinderGeometry args={[0.1, 0.19, height * 0.68, 12]} />
-            <meshStandardMaterial color="#806a4f" map={surfaces.barkMap} normalMap={surfaces.barkNormal} roughnessMap={surfaces.barkRoughness} normalScale={new THREE.Vector2(0.32, 0.32)} roughness={0.9} />
-          </mesh>
-          <mesh position={[-height * 0.1, height * 0.58, 0]} rotation-z={-0.5}>
-            <cylinderGeometry args={[0.045, 0.075, height * 0.4, 9]} />
-            <meshStandardMaterial color="#806a4f" map={surfaces.barkMap} normalMap={surfaces.barkNormal} roughnessMap={surfaces.barkRoughness} normalScale={new THREE.Vector2(0.28, 0.28)} roughness={0.92} />
-          </mesh>
-          <mesh position={[height * 0.11, height * 0.59, 0.02]} rotation-z={0.52}>
-            <cylinderGeometry args={[0.04, 0.07, height * 0.38, 9]} />
-            <meshStandardMaterial color="#806a4f" map={surfaces.barkMap} normalMap={surfaces.barkNormal} roughnessMap={surfaces.barkRoughness} normalScale={new THREE.Vector2(0.28, 0.28)} roughness={0.92} />
-          </mesh>
-          {canopy.slice(0, detailed ? canopy.length : 6).map(([cx, cy, cz, sx, sy, sz], leafIndex) => (
-            <mesh
-              key={leafIndex}
-              position={[cx * height, cy * height, cz * height]}
-              rotation={[leafIndex * 0.31, leafIndex * 0.57, leafIndex * 0.19]}
-              scale={[sx * height, sy * height, sz * height]}
-            >
-              <icosahedronGeometry args={[1, detailed ? 2 : 1]} />
-              <meshStandardMaterial
-                color={["#3f664e", "#52765a", "#365d48"][leafIndex % 3]}
-                roughness={0.92}
-              />
-            </mesh>
-          ))}
-        </group>
       ))}
     </group>
   );

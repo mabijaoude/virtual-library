@@ -39,19 +39,19 @@ The reference demo is provided on a best-effort basis. Browser imports stay on y
 | [![Lunar research habitat with archive shelves and a view of Earth.](docs/images/lunar.jpg)](docs/images/lunar.jpg) | [![The Alexandrian Mouseion's classical archive and central astronomical mechanism.](docs/images/alexandria.jpg)](docs/images/alexandria.jpg) |
 | A research habitat overlooking the Moon's south pole. | A Ptolemaic research sanctuary where books become scrolls. |
 
-The full World Atlas includes:
+[Tour all nine rooms](docs/room-tour.md) for full-size views, suggested walks and the references behind the architecture.
 
 | Room | Setting |
 | --- | --- |
-| **Modern Archive** | A museum archive with garden views |
-| **Heritage Oak** | A Georgian reading hall |
-| **Gothic Nocturne** | A cathedral archive |
-| **Renaissance Scriptorium** | An Italian cloister and garden loggia |
-| **Art Deco Athenaeum** | A metropolitan penthouse |
-| **Neon Foundry** | An industrial archive with animated machinery |
-| **Lunar South Pole Archive** | A lunar research habitat |
-| **Arkship Memory Gallery** | An interstellar passenger archive |
-| **The Alexandrian Mouseion** | A classical research sanctuary |
+| **Modern Archive** | A daylight sculpture and garden terrace beneath curved timber fins |
+| **Heritage Oak** | A fireside reading room with oak cases and a bronze gallery |
+| **Gothic Nocturne** | A candlelit nave with ribbed vaults and a rose window |
+| **Renaissance Scriptorium** | A two-tier fountain in a cloister overlooking the garden |
+| **Art Deco Athenaeum** | A revolving index beneath a stepped glass ceiling |
+| **Neon Foundry** | A geared catalogue and overhead crane in a working mill |
+| **Lunar South Pole Archive** | A polar observatory with terrain displays and a view of Earth |
+| **Arkship Memory Gallery** | An observation deck facing a ringed planet |
+| **The Alexandrian Mouseion** | A harbor archive with scroll cases and an astronomical exhibit |
 
 Select any screenshot to open it at full size. [Screenshot notes](docs/images/README.md) describe the capture conditions. Room choice is remembered in your browser; links such as `/?world=alexandria` open a particular room.
 

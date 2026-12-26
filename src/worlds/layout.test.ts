@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Vector3 } from "three";
+import { GOTHIC_FIXTURES } from "./gothicPlan";
 import type { ShelfPlacement } from "../types";
 import { getWorld, WORLDS } from "./registry";
 import { focusPoseForBook, getBayAnchor, getShelfTop, resolveBookTransform, SHELF_BOOK_BASE_Y, SHELF_ROW_SPACING } from "./layout";
@@ -64,6 +66,28 @@ describe("world shelf projection", () => {
       expect(viewDirection.y).toBeCloseTo(0, 6);
       expect(viewDirection.dot(transform.front)).toBeLessThan(-0.85);
       expect(pose.position.distanceTo(pose.target)).toBeGreaterThan(2.8);
+    }
+  });
+
+  it("gives all 630 Gothic slots a sightline past the piers and candle stands", () => {
+    const world = getWorld("gothic");
+    const sample = new Vector3();
+    for (let bay = 0; bay < 9; bay++) for (let row = 0; row < 5; row++) for (let slot = 0; slot < 14; slot++) {
+      const book = { placement: { ...placement, bay, row, slot } } as Book;
+      const { position, target } = focusPoseForBook(book, world);
+      const reason = `case ${bay} row ${row} slot ${slot}`;
+      const direction = target.clone().sub(position).normalize();
+      expect(direction.dot(resolveBookTransform(book.placement, world).front), reason).toBeLessThan(-0.85);
+      const blocked = GOTHIC_FIXTURES.some(({x,z,radius,height}) => {
+        if (Math.max(Math.abs(x - position.x), Math.abs(z - position.z)) < radius + 0.32) return true;
+        if (height < position.y) return false;
+        for (let step = 0; step <= 48; step++) {
+          sample.lerpVectors(position, target, step / 48);
+          if (Math.hypot(sample.x - x, sample.z - z) < radius) return true;
+        }
+        return false;
+      });
+      expect(blocked, reason).toBe(false);
     }
   });
 });

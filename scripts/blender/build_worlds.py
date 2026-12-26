@@ -1,6 +1,6 @@
 """Build the nine local-only architectural world bundles.
 
-Run with Blender 4.5 LTS:
+Run in a fresh Blender 5.3 background process:
   blender --background --python scripts/blender/build_worlds.py -- --root <project>
 
 The script deliberately owns architecture and set dressing only. Interactive
@@ -29,8 +29,12 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args(raw)
 
 
-ARGS = parse_args()
-ROOT = Path(ARGS.root).resolve()
+ROOT = Path(__file__).resolve().parents[2]
+if __name__ == "__main__":
+    ARGS = parse_args()
+    ROOT = Path(ARGS.root).resolve()
+sys.path.insert(0, str(ROOT / "scripts" / "blender"))
+from atelier import Workshop
 CACHE = ROOT / ".asset-cache" / "worlds"
 OUTPUT = ROOT / ".asset-cache" / "worlds" / "generated-models"
 SOURCE = ROOT / "art-source" / "worlds"
@@ -40,15 +44,15 @@ SOURCE.mkdir(parents=True, exist_ok=True)
 GENERATED_MATERIALS.mkdir(parents=True, exist_ok=True)
 
 WORLD_IDS = ("heritage", "gothic", "modern", "renaissance", "deco", "foundry", "lunar", "arkship", "alexandria")
-SELECTED_WORLDS = tuple(ARGS.worlds or WORLD_IDS)
 
 COLLECTIONS: dict[str, bpy.types.Collection] = {}
 MATERIALS: dict[str, bpy.types.Material] = {}
 ASSET_MANIFEST: list[dict[str, object]] = []
 
 
-def reset_scene() -> None:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+def prepare_scene() -> None:
+    if bpy.context.scene.objects or bpy.context.scene.collection.children:
+        raise RuntimeError("World generation requires an empty, dedicated source")
     COLLECTIONS.clear()
     MATERIALS.clear()
     ASSET_MANIFEST.clear()
@@ -59,7 +63,7 @@ def reset_scene() -> None:
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1.0
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0, 0) else "BLENDER_EEVEE_NEXT"
     scene.render.image_settings.file_format = "PNG"
 
 
@@ -272,8 +276,11 @@ def write_alexandrian_papyrus_maps(size: int = 512) -> None:
         scene.render.filepath = str(GENERATED_MATERIALS / filename)
         bpy.ops.render.render(write_still=True)
 
+    camera_data, plane_data = camera.data, plane.data
     bpy.data.objects.remove(camera, do_unlink=True)
     bpy.data.objects.remove(plane, do_unlink=True)
+    bpy.data.cameras.remove(camera_data)
+    bpy.data.meshes.remove(plane_data)
     bpy.data.materials.remove(material)
 
     ASSET_MANIFEST.append({
@@ -432,11 +439,16 @@ def curve_tube(
     COLLECTIONS[collection].objects.link(obj)
     obj.data.materials.append(material)
     obj["fidelityTier"] = "cinematic" if collection == "DETAIL" else "lite"
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.convert(target="MESH")
-    obj.select_set(False)
-    return obj
+    # Evaluate this spline only. The selection-based conversion operator leaves
+    # an unused curve in the file and can also convert a previous selection.
+    graph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(graph))
+    bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.curves.remove(curve_data)
+    arch = bpy.data.objects.new(name, mesh)
+    COLLECTIONS[collection].objects.link(arch)
+    arch["fidelityTier"] = "cinematic" if collection == "DETAIL" else "lite"
+    return arch
 
 
 def round_arch(
@@ -609,18 +621,16 @@ def build_heritage() -> None:
     for z in (-8, -4, 0, 4, 8):
         box(f"Cross ceiling beam {z}", (0, 7.31, z), (19.1, 0.4, 0.24), wood, 0.035, "BASE")
     for side in (-1, 1):
-        box(f"Balcony {side}", (side * 8.55, 4.0, 0), (1.75, 0.24, 20.0), wood, 0.03)
+        # The gallery clears the bookcase crowns, including the top-row label.
+        box(f"Balcony {side}", (side * 8.77, 6.125, 0), (1.62, 0.16, 20.8), wood, 0.03)
         # The balcony guard is part of the room silhouette, not optional set
         # dressing. Keep it in both tiers so an adaptive-quality transition can
         # never make the guard disappear while the user is looking at it.
-        box(f"Balcony rail {side}", (side * 7.78, 4.78, 0), (0.12, 1.42, 19.4), brass, 0.02, "BASE")
+        box(f"Balcony rail {side}", (side * 8.07, 7.04, 0), (0.124, 0.082, 20.1), brass, 0.02, "BASE")
         for z in range(-9, 10, 1):
-            cylinder(f"Baluster {side} {z}", (side * 7.78, 4.7, float(z)), 0.028, 1.22, brass, 12, "BASE")
-    for x in (-5.8, 0, 5.8):
-        round_arch(f"Arched window {x}", (x, 4.7, -10.48), 2.7, 2.05, brass, 0.075)
+            cylinder(f"Baluster {side} {z}", (side * 8.07, 6.6, float(z)), 0.032, 0.84, brass, 12, "BASE")
     box("Fireplace body", (0, 1.55, -10.25), (4.35, 3.1, 0.92), wood, 0.07)
     box("Fireplace opening", (0, 1.25, -9.75), (2.45, 1.9, 0.08), black, 0.02)
-    box("Fireplace mantle", (0, 3.12, -9.9), (5.1, 0.32, 1.25), brass, 0.045)
     box("Central wool rug", (0, 0.015, 1.3), (9.2, 0.025, 5.5), oxblood, 0.02, "BASE")
     # One shared reading table keeps the fireplace axis legible. The previous
     # three-table row filled almost the full rug and competed with the room's
@@ -632,9 +642,14 @@ def build_heritage() -> None:
             for dz in (-0.43, 0.43):
                 cylinder(f"Table leg {x} {dx} {dz}", (x + dx, 0.39, 1.2 + dz), 0.1, 0.78, wood, 20, "BASE")
         box(f"Reading table stretcher {x}", (x, 0.3, 1.2), (2.0, 0.08, 0.08), brass, 0.02, "BASE")
-    add_standard_anchors("heritage", [(-5.6, 0, -9.92, 0), (5.6, 0, -9.92, 0), (-8.72, 0, -6.7, math.pi / 2), (-8.72, 0, -2.1, math.pi / 2), (-8.72, 0, 2.5, math.pi / 2), (-8.72, 0, 7.1, math.pi / 2), (8.72, 0, -5.2, -math.pi / 2), (8.72, 0, 0, -math.pi / 2), (8.72, 0, 5.2, -math.pi / 2)])
+    bays = [(-5.6, 0, -9.92, 0, 3.8), (5.6, 0, -9.92, 0, 3.8)]
+    bays.extend((-8.72, 0, z, math.pi / 2, 3.8) for z in (-6.7, -2.1, 2.5, 7.1))
+    bays.extend((8.72, 0, z, -math.pi / 2, 3.8) for z in (-5.2, 0, 5.2))
+    add_standard_anchors("heritage", bays, (-3.5, 1.82, 6.5))
     add_collider("TABLE", (-1.4, 1.4, 0.3, 2.15))
-    add_collider("FIREPLACE", (-2.3, 2.3, -8.9, -7.2))
+    add_collider("FIREPLACE", (-2.42, 2.42, -10.54, -8.55))
+    for side in (-1, 1):
+        add_collider(f"CHAIR_{side}", (side*1.8-0.77, side*1.8+0.77, 1.82, 3.08))
 
 
 def build_gothic() -> None:
@@ -649,33 +664,25 @@ def build_gothic() -> None:
     box("East limestone wall", (8.18, 4.2, 0), (0.44, 8.4, 26.8), stone, 0.025, uv_scale=1.3)
     box("Apse wall", (0, 4.2, -13.28), (16.8, 8.4, 0.44), stone, 0.025, uv_scale=1.3)
     box("Crimson nave runner", (0, 0.012, 0.8), (3.1, 0.025, 23.0), crimson, 0.018)
-    # Keep a full browsing aisle between the side-wall bookcases and the nave
-    # supports. The former 5.35 m pier line left the camera squeezed against
-    # the shelves on mobile; 4.5 m preserves the clustered-pier rhythm while
-    # giving each shelf face a little over two metres of visual clearance.
-    pier_x = 4.5
-    for z in (-9, -4.5, 0, 4.5, 9):
+    # Leave the full 2.4 m approach plus camera radius between each case
+    # and the moulded bases, including the two apse cases.
+    pier_x = 4.0
+    pier_z = (-8.28, -4.14, 0, 4.14, 8.28)
+    for z in pier_z:
         for x in (-pier_x, pier_x):
             cylinder(f"Clustered pier {x} {z}", (x, 3.6, z), 0.42, 7.2, stone, 16, "BASE", bevel=0.02)
             for offset in (-0.28, 0.28):
                 cylinder(f"Pier shaft {x} {z} {offset}", (x + offset, 3.55, z), 0.11, 7.0, stone, 12, "DETAIL")
-        curve_tube(f"Vault rib west {z}", [(-pier_x, 6.8, z), (-2.7, 8.1, z), (0, 8.65, z)], 0.1, stone, "BASE")
-        curve_tube(f"Vault rib east {z}", [(pier_x, 6.8, z), (2.7, 8.1, z), (0, 8.65, z)], 0.1, stone, "BASE")
-        curve_tube(f"Diagonal rib A {z}", [(-pier_x, 6.8, z - 2.1), (0, 8.6, z), (pier_x, 6.8, z + 2.1)], 0.055, stone, "DETAIL")
-        curve_tube(f"Diagonal rib B {z}", [(pier_x, 6.8, z - 2.1), (0, 8.6, z), (-pier_x, 6.8, z + 2.1)], 0.055, stone, "DETAIL")
-    for x in (-3.6, 0, 3.6):
-        pointed_arch(f"Traceried window {x}", (x, 4.7, -13.0), 2.35, 2.4, iron, 0.07)
-    torus("Rose window frame", (0, 6.0, -12.98), 2.15, 0.11, iron, "BASE", (math.pi / 2, 0, 0))
-    for angle in (0, math.pi / 4, math.pi / 2, 3 * math.pi / 4):
-        box(f"Rose tracery {angle}", (0, 6.0, -12.84), (0.07, 4.0, 0.08), iron, 0.008, "DETAIL", (0, 0, angle))
+    # Each arch starts on a pier. The web, ribs and rose surround are
+    # assembled together in rooms/gothic.py using these same bay centres.
     # The stained-glass image is rendered at runtime, so the base model does
     # not carry a second hidden glass slab behind it.
     for side in (-1, 1):
         for z in (-7.2, 0, 7.2):
-            cylinder(f"Iron candle standard {side} {z}", (side * 3.75, 0.72, z), 0.045, 1.36, iron, 12, "BASE")
-            cylinder(f"Iron candle foot {side} {z}", (side * 3.75, 0.055, z), 0.2, 0.055, iron, 16, "BASE")
-            cylinder(f"Iron candle bobeche {side} {z}", (side * 3.75, 1.42, z), 0.14, 0.04, iron, 16, "BASE")
-            cylinder(f"Ivory candle body {side} {z}", (side * 3.75, 1.53, z), 0.045, 0.18, candle_wax, 12, "BASE")
+            cylinder(f"Iron candle standard {side} {z}", (side * 3.14, 0.72, z), 0.045, 1.36, iron, 12, "BASE")
+            cylinder(f"Iron candle foot {side} {z}", (side * 3.14, 0.055, z), 0.2, 0.055, iron, 16, "BASE")
+            cylinder(f"Iron candle bobeche {side} {z}", (side * 3.14, 1.42, z), 0.14, 0.04, iron, 16, "BASE")
+            cylinder(f"Ivory candle body {side} {z}", (side * 3.14, 1.53, z), 0.045, 0.18, candle_wax, 12, "BASE")
     # Bay zero receives the bundled starter book. Put it on the open east
     # gallery beside the entrance instead of behind an apse pier.
     add_standard_anchors("gothic", [
@@ -688,8 +695,14 @@ def build_gothic() -> None:
         (-7.45, 0, -3, math.pi / 2, 3.9),
         (-7.45, 0, 3, math.pi / 2, 3.9),
         (-7.45, 0, 9, math.pi / 2, 3.9),
-    ], (0, 1.72, 9.2))
-    add_collider("ALTAR", (-1.8, 1.8, -1.7, 1.7))
+    ], (-1.8, 1.82, 9.2))
+    for side in (-1,1):
+        x = side*pier_x
+        for i,z in enumerate(pier_z):
+            add_collider(f"PIER_{side}_{i}", (x-0.55,x+0.55,z-0.55,z+0.55))
+        for i,z in enumerate((-7.2,0,7.2)):
+            x_candle = side*3.14
+            add_collider(f"CANDLE_{side}_{i}", (x_candle-0.2,x_candle+0.2,z-0.2,z+0.2))
 
 
 def build_modern() -> None:
@@ -719,25 +732,25 @@ def build_modern() -> None:
     cylinder("Central index desk", (0, 0.58, 0), 2.55, 1.15, pale_oak, 64, "BASE", bevel=0.04)
     cylinder("Index desk inset", (0, 0.72, 0), 1.65, 1.48, steel, 64, "DETAIL", bevel=0.025)
     torus("Cobalt index ring", (0, 1.34, 0), 2.08, 0.055, cobalt, "DETAIL", (math.pi / 2, 0, 0))
-    # Two compact planters soften the atrium without occupying a shelf-browsing
-    # lane. Their foliage remains in the lite model so mobile never falls back
-    # to an empty pot or a crude substitute tree.
-    for x, z in ((-7.2, -5.7), (7.2, 5.7)):
+    # The leaves continue the seven bent stems of each planter. The same
+    # endpoints drive the shaped blades and the separate collision footprints.
+    import runpy
+    planting = runpy.run_path(str(ROOT / "scripts" / "blender" / "rooms" / "modern.py"))
+    for x, z in planting["POTS"]:
         cylinder(f"Planter {x} {z}", (x, 0.38, z), 0.48, 0.72, concrete, 32, "BASE")
         for leaf in range(7):
-            curve_tube(
-                f"Plant {x} {z} {leaf}",
-                [(x, 0.72, z), (x + math.sin(leaf) * 0.32, 1.18, z + math.cos(leaf) * 0.32), (x + math.sin(leaf) * 0.52, 1.58, z + math.cos(leaf) * 0.52)],
-                0.05,
-                green,
-                "BASE",
-            )
-    for z in (-5.0, 5.0):
-        box(f"Cobalt direction bar {z}", (0, 0.04, z), (18, 0.018, 0.16), cobalt, 0.005, "DETAIL")
-    import_prop("modern_ceiling_lamp_01", "Atrium pendant west", (-3.0, 5.7, 1.5), 1.8)
-    import_prop("modern_ceiling_lamp_01", "Atrium pendant east", (3.0, 5.7, 1.5), 1.8)
-    add_standard_anchors("modern", [(-10.8, 0, -6.9, math.pi / 2, 4.15), (-10.8, 0, -2.3, math.pi / 2, 4.15), (-10.8, 0, 2.3, math.pi / 2, 4.15), (-10.8, 0, 6.9, math.pi / 2, 4.15), (10.8, 0, -6.9, -math.pi / 2, 4.15), (10.8, 0, -2.3, -math.pi / 2, 4.15), (10.8, 0, 2.3, -math.pi / 2, 4.15), (10.8, 0, 6.35, -math.pi / 2, 3.2), (-6.6, 0, 8.85, math.pi, 4.2)])
-    add_collider("INDEX", (-2.8, 2.8, -1.9, 1.9))
+            curve_tube(f"Plant {x} {z} {leaf}", planting["stalk"](x,z,leaf), 0.016, green, "BASE")
+        add_collider(f"POT_{x}",(x-0.48,x+0.48,z-0.48,z+0.48))
+    # Paired linear suspensions are part of the acoustic ceiling assembly,
+    # with the same length, mounting points and diffusers in both tiers.
+    bays = [(x, 0, z, math.copysign(math.pi / 2, -x), 4.15)
+            for x in (-10.8,10.8) for z in (-6.9,-2.3,2.3,6.9) if x < 0 or z < 6]
+    bays += [(10.8,0,6.35,-math.pi/2,3.2), (-6.6,0,8.85,math.pi,4.2)]
+    add_standard_anchors("modern", bays, (-3.57,1.82,7.78))
+    add_collider("INDEX", (-2.625, 2.625, -2.625, 2.625))
+    for x in (-5.2, 5.2):
+        add_collider(f"BENCH_{x}", (x-1.675,x+1.675,2.37,3.23))
+    add_collider("SOUTH_SEAT", (4.15,9.05,8.1,9.35))
 
 
 def build_renaissance() -> None:
@@ -745,10 +758,7 @@ def build_renaissance() -> None:
     terracotta = pbr_material("Glazed Terracotta", "GlazedTerracotta001", 0.66)
     walnut = pbr_material("Italian Walnut", "Wood051", 0.5)
     marble = pbr_material("Carrara Marble", "Marble012", 0.42)
-    limewash = solid_material("Tuscan Limewash", "#d8bf91", 0.9)
     bronze = solid_material("Renaissance Bronze", "#9f6a36", 0.3, 0.62)
-    water = solid_material("Fountain Water", "#5fa7a7", 0.12, 0.05, "#4f9295", 0.2)
-    lapis = solid_material("Lapis Inlay", "#294f86", 0.46, 0.08)
 
     box("Terracotta loggia floor", (0, -0.08, 0), (22, 0.16, 22), terracotta, 0.006, uv_scale=1.1)
     # Warm uninterrupted limewash gives the shelf galleries a quiet backdrop.
@@ -827,10 +837,10 @@ def build_renaissance() -> None:
             )
 
     box("Bronze arrival inlay", (0, 0.008, 7.7), (0.055, 0.016, 5.9), bronze, 0.004, "BASE")
-    cylinder("Fountain basin", (0, 0.32, 0), 2.25, 0.55, marble, 64, "BASE", bevel=0.04)
-    cylinder("Fountain water", (0, 0.62, 0), 1.9, 0.06, water, 64, "DETAIL", bevel=0.01)
-    cylinder("Fountain pedestal", (0, 1.05, 0), 0.34, 1.35, marble, 32, "BASE", bevel=0.025)
-    curve_tube("Fountain jet", [(0, 1.7, 0), (0.1, 2.5, 0), (0, 3.0, 0)], 0.035, water, "DETAIL")
+    # The turned basin and spillways are in rooms/renaissance.py. Water
+    # surfaces and jets are rendered once, by the live fountain component.
+    cylinder("Fountain basin foot", (0, 0.071, 0), 2.25, 0.142, marble, 64, "BASE", bevel=0.034)
+    cylinder("Fountain submerged paving", (0, 0.229, 0), 1.89, 0.196, marble, 64, "BASE", bevel=0.012)
     bays = [(-9.35, 0, -7.4, math.pi / 2, 4.0)]
     bays.extend([(-9.35, 0, z, math.pi / 2, 2.35) for z in (-3.0, 0.6, 4.2)])
     bays.extend([(9.35, 0, z, -math.pi / 2, 2.35) for z in (-7.0, -1.4, 4.2)])
@@ -865,23 +875,28 @@ def build_deco() -> None:
         box(f"Perimeter cove ledge {index}", (math.sin(angle) * 9.1, 6.52, math.cos(angle) * 9.1), (7.6, 0.14, 0.45), brass, 0.02, "BASE", (0, angle, 0))
         box(f"Warm cove diffuser {index}", (math.sin(angle) * 9.02, 6.67, math.cos(angle) * 9.02), (7.42, 0.12, 0.14), glow, 0.02, "BASE", (0, angle, 0))
     cylinder("Continuous octagonal ceiling", (0, 7.48, 0), 10.4, 0.2, onyx, 8, "BASE", rotation=(0, math.pi / 8, 0))
-    for radius, height in ((7.4, 7.1), (5.8, 7.35), (4.2, 7.58)):
-        cylinder(f"Stepped ceiling {radius}", (0, height, 0), radius, 0.18, onyx, 8, "BASE", bevel=0.025)
-    for angle in range(0, 360, 45):
-        radians = math.radians(angle)
-        curve_tube(f"Ceiling ray {angle}", [(0, 7.48, 0), (math.sin(radians) * 7.4, 7.3, math.cos(radians) * 7.4)], 0.045, brass, "DETAIL")
-    # The live directory is rendered at runtime. Movable seating belongs to
-    # RoomDetails, where its footprint stays clear of every radial shelf face.
-    for x in (-4.0, 0, 4.0):
-        box(f"Geometric ceiling light {x}", (x, 6.9, 0), (1.7, 0.12, 0.55), glow, 0.035, "DETAIL")
+    # Face each successive tier toward the salon. The underside carries
+    # the radial metalwork, glass and stepped lantern in rooms/deco.py.
+    for radius, height in ((7.4, 7.23), (5.8, 6.98), (4.2, 6.73)):
+        cylinder(f"Stepped ceiling {radius}", (0, height, 0), radius, 0.25, onyx, 8, "BASE", rotation=(0, math.pi / 8, 0), bevel=0.025)
+    # Runtime seating, directory and doors share the authored plan.
     bays = [(-2.035, 0, -8.35, 0, 3), (2.035, 0, -8.35, 0, 3),
             (-6, 0, -6, math.pi / 4, 4.2), (-8.35, 0, 0, math.pi / 2, 4.2),
             (-6.75, 0, 5.05, 3 * math.pi / 4, 4.2),
             (8.35, 0, 2.035, -math.pi / 2, 3), (6, 0, 6, -3 * math.pi / 4, 4.2),
             (8.35, 0, -2.035, -math.pi / 2, 3), (6, 0, -6, -math.pi / 4, 4.2)]
-    add_standard_anchors("deco", bays, (-0.7, 1.82, 5.8))
+    add_standard_anchors("deco", bays, (-0.7, 1.82, 7.6))
     add_collider("INDEX", (-1.05, 1.05, -1.05, 1.05))
     add_collider("ENTRANCE", (-1.9, 1.9, 8.84, 9.6))
+    add_salon_colliders()
+
+
+def add_salon_colliders() -> None:
+    for side in (-1, 1):
+        x = side * 2.65
+        add_collider(f"CHAIR_{side}", (x - 0.806, x + 0.806, -3.456, -1.844))
+        x = side * 3.85
+        add_collider(f"TABLE_{side}", (x - 0.46, x + 0.46, -2.11, -1.19))
 
 
 def build_foundry() -> None:
@@ -891,27 +906,40 @@ def build_foundry() -> None:
     amber = solid_material("Caged Amber", "#f0a04a", 0.2, 0.05, "#ff8a31", 2.1)
 
     box("Concrete foundry floor", (0, -0.08, 0), (25, 0.16, 21), concrete, 0.008, uv_scale=1.25)
-    box("Rear machine wall", (0, 4.2, -10.45), (24.6, 8.4, 0.42), steel_pbr, 0.02, uv_scale=1.3)
-    for x in (-12.3, 12.3):
-        box(f"Industrial side wall {x}", (x, 4.2, 0), (0.42, 8.4, 20.6), concrete, 0.02, uv_scale=1.4)
+    # Clerestory over the north shelves and genuine side openings into
+    # the mill yard. Keep the floor and lintels on the same 8.4 m grid.
+    box("Rear machine wall", (0, 3.08, -10.45), (24.6, 6.16, 0.42), steel_pbr, 0.02, uv_scale=1.3)
+    box("Mill lintel", (0, 8.23, -10.45), (24.6, 0.34, 0.42), steel_pbr, 0.018, uv_scale=1.3)
+    for side in (-1, 1):
+        x = side * 12.3
+        box(f"Rear wall return {side}", (11.31*side, 7.11, -10.45), (1.98, 1.9, 0.42), steel_pbr, 0.02)
+        for k, (a, b, low, high) in enumerate([
+            (-10.45, 10.42, 0, 0.98), (-10.45, 10.42, 5.89, 8.4),
+            (-10.45, -1.69, 0.98, 5.89), (0.65, 5.31, 0.98, 5.89),
+            (9.44 if side < 0 else 5.31, 10.42, 0.98, 5.89)
+        ]):
+            box(f"Industrial side wall {side} {k}", (x, (low+high)/2, (a+b)/2),
+                (0.42, high-low, b-a), concrete, 0.012, uv_scale=1.4)
     for x in (-10, -5, 0, 5, 10):
         box(f"Overhead girder {x}", (x, 7.8, 0), (0.34, 0.48, 20.0), black, 0.025, "BASE")
     for z in (-8, -4, 0, 4, 8):
         box(f"Cross girder {z}", (0, 7.8, z), (24.0, 0.48, 0.34), black, 0.025, "BASE")
     for x in (-8, -4, 0, 4, 8):
-        box(f"Caged light {x}", (x, 6.3, 2.5), (0.22, 0.55, 0.22), amber, 0.03, "DETAIL")
-    # The Aether Index and service runs are rendered at runtime, avoiding
-    # hidden duplicate machinery and imported-prop texture payloads here.
-    add_standard_anchors("foundry", [(-7.5, 0, -8.65, 0), (-2.5, 0, -8.65, 0), (2.5, 0, -8.65, 0), (7.5, 0, -8.65, 0), (-11.15, 0, -4.4, math.pi / 2), (-11.15, 0, 3.2, math.pi / 2, 3.2), (11.15, 0, -4.4, -math.pi / 2), (11.15, 0, 3.2, -math.pi / 2, 3.2), (11.15, 0, 7.3, -math.pi / 2)])
-    add_collider("INDEX", (-2.25, 2.25, 2.7, 4.1))
-
-
+        box(f"Caged light {x}", (x, 6.3, 2.5), (0.22, 0.55, 0.22), amber, 0.03, "BASE")
+    bays = [(x,0,-8.65,0,4.15) for x in (-7.5,-2.5,2.5,7.5)] + [
+        (-11.15,0,-4.4,math.pi/2,4.2), (-11.15,0,3.2,math.pi/2,3.2),
+        (11.15,0,-4.4,-math.pi/2,4.2), (11.15,0,3.2,-math.pi/2,3.2),
+        (11.15,0,7.3,-math.pi/2,4.2)]
+    add_standard_anchors("foundry", bays, (-4.14,1.82,8.31))
+    add_collider("INDEX", (-2.25,2.25,2.65,4.1))
+    for side in (-1,1):
+        x = side*5.4
+        add_collider(f"RELAY_{side}", (x-1.9,x+1.9,9.34,10.38))
 def build_lunar() -> None:
     regolith = pbr_material("Regolith Composite", "Concrete034", 0.78)
     alloy = pbr_material("Pressure Hull Alloy", "Metal063", 0.3, 0.78)
     deck = solid_material("Sealed Deck", "#2b333a", 0.42, 0.48)
     composite = solid_material("White Hull Composite", "#cdd4d5", 0.46, 0.16)
-    dark = solid_material("Airlock Recess", "#10171d", 0.48, 0.58)
     amber = solid_material("Habitat Amber", "#df9643", 0.2, 0.18, "#d68434", 2.2)
     blue = solid_material("Navigation Blue", "#4aa6d8", 0.18, 0.12, "#3d96c5", 1.8)
     glass = solid_material("Pressure Glass", "#54798a", 0.08, 0.08)
@@ -926,8 +954,8 @@ def build_lunar() -> None:
     box("Earthwatch upper hull", (0, 6.05, -10.42), (21.0, 1.14, 0.34), alloy, 0.025)
     box("Earthwatch west jamb", (-9.35, 3.18, -10.42), (2.3, 4.85, 0.34), alloy, 0.03)
     box("Earthwatch east jamb", (9.35, 3.18, -10.42), (2.3, 4.85, 0.34), alloy, 0.03)
-    for x in (-6.2, -3.1, 0, 3.1, 6.2):
-        box(f"Earthwatch mullion {x}", (x, 3.18, -10.39), (0.12, 4.85, 0.16), alloy, 0.018, "DETAIL")
+    # The inner and outer compression flanges are shared by both tiers.
+    # The central sightline stays clear of structural mullions.
     box("Earthwatch pressure glass", (0, 3.18, -10.5), (16.45, 4.82, 0.035), glass, 0.005, "DETAIL")
 
     # Rear wall wraps a modeled airlock. The laser barrier sits inside this
@@ -962,8 +990,13 @@ def build_lunar() -> None:
         (10.05, 0, 2.5, -math.pi / 2, 4.1), (10.05, 0, 7.3, -math.pi / 2, 4.1),
         (-5.1, 0, 9.55, math.pi, 4.2),
     ]
-    add_standard_anchors("lunar", bays, (0, 1.72, 7.8))
+    add_standard_anchors("lunar", bays, (3.2, 1.82, 7.8))
     add_collider("EARTHWATCH_TABLE", (-1.8, 1.8, -0.8, 1.2))
+    for x in (-1.8, 1.8):
+        add_collider(f"EARTHWATCH_SEAT_{x}", (x-0.69, x+0.69, 1.23, 2.4))
+    for x in (-5.2, 5.2):
+        add_collider(f"SURVEY_CONSOLE_{x}", (x-1.2, x+1.2, -8.45, -7.15))
+    add_collider("PRESSURE_LOCK", (1.82, 6.18, 9.49, 10.45))
 
 
 def build_arkship() -> None:
@@ -982,17 +1015,7 @@ def build_arkship() -> None:
     box("Arkship library deck", (0, -0.08, 0), (21.5, 0.16, 27.8), deck, 0.008, uv_scale=1.15)
     box("Port pressure hull", (-10.72, 3.35, 0), (0.34, 6.7, 27.7), panel, 0.025, uv_scale=1.4)
 
-    # A shallow barrel vault gives the room a long-distance ship silhouette.
-    box("Port vaulted ceiling", (-5.35, 6.92, 0), (10.9, 0.24, 27.5), dark, 0.025, uv_scale=1.8, rotation=(0, 0, -0.075))
-    box("Starboard vaulted ceiling", (5.35, 6.92, 0), (10.9, 0.24, 27.5), dark, 0.025, uv_scale=1.8, rotation=(0, 0, 0.075))
-    for z in (-12.25, -6.15, 0, 6.05, 12.2):
-        curve_tube(
-            f"Vault pressure rib {z}",
-            [(-10.35, 6.18, z), (-5.3, 7.25, z), (0, 7.48, z), (5.3, 7.25, z), (10.35, 6.18, z)],
-            0.11,
-            alloy,
-            "BASE",
-        )
+    # The barrel shell and its ribs share a section in rooms/arkship.py.
 
     # The starboard ribbon window is a true opening with real 3D exterior hull
     # beyond it. Broad wall caps keep the opening believable at oblique angles.
@@ -1000,8 +1023,6 @@ def build_arkship() -> None:
     box("Starboard observation header", (10.72, 6.25, -0.25), (0.36, 1.5, 27.2), alloy, 0.025)
     box("Starboard forward window cap", (10.72, 3.25, -12.82), (0.36, 4.95, 2.1), panel, 0.025)
     box("Starboard aft window cap", (10.72, 3.25, 12.45), (0.36, 4.95, 2.65), panel, 0.025)
-    for z in (-9.4, -4.7, 0, 4.7, 9.4):
-        box(f"Observation mullion {z}", (10.62, 3.25, z), (0.2, 4.95, 0.18), alloy, 0.025, "DETAIL")
     box("Observation pressure glass", (10.82, 3.25, -0.25), (0.035, 4.92, 23.0), glass, 0.005, "DETAIL")
 
     # The forward end is a solid navigation bulkhead. Its live route display is
@@ -1024,7 +1045,7 @@ def build_arkship() -> None:
     box("Aft transfer starboard jamb", (6.95, 2.3, 13.58), (0.3, 4.5, 0.6), alloy, 0.03)
     box("Transfer status bar", (4.25, 4.48, 13.27), (4.25, 0.12, 0.18), cyan, 0.02, "DETAIL")
     box("Transfer pressure lintel", (4.25, 4.83, 13.36), (4.75, 0.12, 0.22), copper, 0.025, "DETAIL")
-    for x in (-7.4, -3.8, -0.55, 8.7):
+    for x in (-7.4, 8.7):
         box(f"Aft service panel {x}", (x, 3.2, 13.56), (2.25, 4.75, 0.18), dark, 0.025, "DETAIL")
         box(f"Aft service datum {x}", (x, 3.25, 13.43), (1.55, 0.08, 0.07), cyan if x < 0 else amber, 0.01, "DETAIL")
         box(f"Aft service datum upper {x}", (x, 4.15, 13.43), (1.05, 0.05, 0.07), alloy, 0.01, "DETAIL")
@@ -1038,10 +1059,7 @@ def build_arkship() -> None:
     # A compact astrogation mast beside the window replaces the luminous slab
     # that previously dominated circulation and read as unfinished geometry.
     cylinder("Astrogation mast base", (7.75, 0.18, 0), 0.72, 0.36, dark, 10, "BASE", bevel=0.04)
-    cylinder("Astrogation mast", (7.75, 2.25, 0), 0.22, 4.05, alloy, 16, "BASE", bevel=0.02)
-    cylinder("Astrogation lantern", (7.75, 4.45, 0), 0.34, 0.32, copper, 12, "DETAIL", bevel=0.025)
-    torus("Astrogation orbit low", (7.75, 2.3, 0), 0.72, 0.035, cyan, "DETAIL", (math.pi / 2, 0.18, 0))
-    torus("Astrogation orbit high", (7.75, 3.05, 0), 0.55, 0.03, amber, "DETAIL", (math.pi / 2, -0.32, 0))
+    cylinder("Astrogation mast", (7.75, 0.89, 0), 0.22, 1.12, alloy, 32, "BASE", bevel=0.02)
 
     bays = [
         (-10.05, 0, -9.2, math.pi / 2, 4.15), (-10.05, 0, -3.1, math.pi / 2, 4.15),
@@ -1050,14 +1068,21 @@ def build_arkship() -> None:
         (0, 0, 4.78, 0, 4.4), (0, 0, 4.02, math.pi, 4.4),
         (-3.7, 0, 13.2, math.pi, 4.4),
     ]
-    add_standard_anchors("arkship", bays, (0, 1.72, 10.8))
+    add_standard_anchors("arkship", bays, (3.6, 1.82, 8.5))
     add_collider("FORE_MEMORY_STACK", (-2.55, 2.55, -6.05, -4.35))
     add_collider("AFT_MEMORY_STACK", (-2.55, 2.55, 3.55, 5.25))
-    add_collider("ASTROGATION_MAST", (7.0, 8.5, -0.8, 0.8))
+    add_collider("ASTROGATION_MAST", (7.0, 8.5, -1.04, 1.04))
+    add_collider("FORE_SEAT", (6.42, 7.88, -5.24, -3.76))
+    add_collider("AFT_SEAT", (6.42, 7.88, 3.76, 5.24))
+    add_collider("ALMANAC", (-4.36, 4.36, -13.72, -12.41))
 
 
 def build_alexandria() -> None:
-    write_alexandrian_papyrus_maps()
+    # The baked roll materials are versioned separately from the architecture.
+    # Keep a normal rebuild independent of changes in the local render engine.
+    if not all((GENERATED_MATERIALS / f"alexandria-papyrus-{kind}.png").is_file()
+               for kind in ("color", "normal", "roughness")):
+        write_alexandrian_papyrus_maps()
     limestone = pbr_material("Alexandrian Limestone", "Travertine009", 0.68)
     floor_limestone = pbr_material("Mouseion Floor Limestone", "Travertine009", 0.94)
     floor_bsdf = floor_limestone.node_tree.nodes.get("Principled BSDF")
@@ -1070,7 +1095,6 @@ def build_alexandria() -> None:
     bronze = solid_material("Antique Bronze", "#b48a49", 0.3, 0.62)
     blue = solid_material("Egyptian Blue", "#174f76", 0.56)
     red = solid_material("Red Ochre", "#9c4f36", 0.72)
-    dark = solid_material("Scroll Niche Shadow", "#21150f", 0.88)
 
     box("Mouseion limestone floor", (0, -0.08, 0), (23.5, 0.16, 22.2), floor_limestone, 0.008, uv_scale=1.35)
     box("Cedar coffered roof", (0, 7.55, 0.35), (23.4, 0.24, 21.5), cedar, 0.025, uv_scale=1.65)
@@ -1094,14 +1118,12 @@ def build_alexandria() -> None:
     box("Harbor architrave", (0, 6.78, -10.62), (23.2, 0.42, 0.62), limestone, 0.035)
     box("Harbor blue frieze", (0, 7.08, -10.55), (22.6, 0.18, 0.16), blue, 0.02, "DETAIL")
     for index, x in enumerate((-10.2, -6.8, -3.4, 0, 3.4, 6.8, 10.2)):
-        box(f"Harbor column plinth {index}", (x, 0.09, -10.35), (0.9, 0.18, 0.9), limestone, 0.025, "BASE")
-        cylinder(f"Harbor column lower torus {index}", (x, 0.24, -10.35), 0.46, 0.22, marble, 32, "BASE", bevel=0.025)
-        cylinder(f"Harbor column upper torus {index}", (x, 0.38, -10.35), 0.38, 0.15, marble, 32, "DETAIL", bevel=0.018)
-        cylinder(f"Harbor column {index}", (x, 3.34, -10.35), 0.28, 5.92, marble, 32, "BASE", bevel=0.012)
-        cylinder(f"Harbor column neck ring {index}", (x, 6.26, -10.35), 0.35, 0.16, marble, 32, "DETAIL", bevel=0.015)
-        box(f"Papyrus capital {index}", (x, 6.46, -10.35), (0.78, 0.28, 0.78), bronze, 0.045, "DETAIL")
-        box(f"Capital blue band {index}", (x, 6.29, -10.35), (0.62, 0.11, 0.62), blue, 0.018, "DETAIL")
-        box(f"Harbor column abacus {index}", (x, 6.66, -10.35), (0.96, 0.14, 0.96), limestone, 0.025, "BASE")
+        z = -10.79 if index in (0, 6) else -10.35
+        box(f"Harbor column plinth {index}", (x, 0.09, z), (0.9, 0.18, 0.9), limestone, 0.025, "BASE")
+        cylinder(f"Harbor column lower torus {index}", (x, 0.24, z), 0.46, 0.22, marble, 32, "BASE", bevel=0.025)
+        cylinder(f"Harbor column upper torus {index}", (x, 0.38, z), 0.38, 0.15, marble, 32, "DETAIL", bevel=0.018)
+        cylinder(f"Harbor column {index}", (x, 3.21, z), 0.28, 5.76, marble, 32, "BASE", bevel=0.012)
+        box(f"Harbor column abacus {index}", (x, 6.59, z), (1.04, 0.18, 1.04), limestone, 0.025, "BASE")
 
     # Coffers and painted ceiling bands keep the high room visually finished.
     for x in (-9.3, -6.2, -3.1, 0, 3.1, 6.2, 9.3):
@@ -1110,12 +1132,6 @@ def build_alexandria() -> None:
         box(f"Cross cedar ceiling beam {index}", (0, 7.31, z), (22.8, 0.4, 0.22), cedar, 0.03)
         if index % 2 == 0:
             box(f"Painted ceiling band {index}", (0, 7.08, z), (22.1, 0.055, 0.13), blue if index % 4 == 0 else red, 0.01, "DETAIL")
-
-    # A mosaic route leads from the entrance to the catalogue and harbor.
-    box("Processional mosaic blue", (0, 0.012, 1.0), (1.55, 0.025, 18.7), blue, 0.004, "DETAIL")
-    box("Processional mosaic ivory", (0, 0.027, 1.0), (1.12, 0.026, 18.4), limestone, 0.004, "DETAIL")
-    for z in (-7.9, -4.7, -1.5, 1.7, 4.9, 8.1):
-        box(f"Mosaic cross band {z}", (0, 0.045, z), (4.8, 0.028, 0.12), red, 0.004, "DETAIL")
 
     # A compact Pinakes rotunda grounds the runtime Antikythera exhibit while
     # preserving broad circulation around the room. The former armillary,
@@ -1216,7 +1232,13 @@ def build_alexandria() -> None:
                 rotation=(0, rotation_y, 0),
                 uv_scale=0.7,
             )
-    add_standard_anchors("alexandria", bays, (2.7, 1.72, 8.5))
+    add_standard_anchors("alexandria", bays, (2.7, 1.82, 8.5))
+    for side in (-1, 1):
+        add_collider(f"SCHOLAR_DESK_{side}", (side*3.75-1.28, side*3.75+1.28, -7.51, -6.49))
+        add_collider(f"SCHOLAR_STOOL_{side}", (side*4.5-0.42, side*4.5+0.42, -6.32, -5.48))
+        add_collider(f"ROLL_BASKET_{side}", (side*5.9-0.46, side*5.9+0.46, -6.26, -5.34))
+    for x in (-6.8, -3.4, 0, 3.4, 6.8):
+        add_collider(f"LOGGIA_{x}", (x-0.46, x+0.46, -10.81, -9.89))
     add_collider("PINAKES_ROTUNDA", (-1.28, 1.28, -1.28, 1.28))
     add_collider("ARCHIVE_DOORWAY", (-3.05, 3.05, 10.15, 11.13))
 
@@ -1248,6 +1270,7 @@ def export_glb(path: Path, include_detail: bool) -> None:
         export_cameras=False,
         export_lights=False,
         export_attributes=True,
+        export_vertex_color="ACTIVE",
         export_extras=True,
         export_yup=True,
     )
@@ -1280,22 +1303,43 @@ def orient_scene_for_gltf() -> None:
     root["coordinateContract"] = "App X/Y-up/Z-depth"
 
 
-def build_world(world: str) -> None:
+def assemble_world(world: str) -> None:
     if world not in BUILDERS:
         raise ValueError(f"Unknown world: {world}")
     print(f"Building {world}...")
-    reset_scene()
+    prepare_scene()
     BUILDERS[world]()
+    workshop = Workshop(COLLECTIONS)
+    additions = ROOT / "scripts" / "blender" / "rooms" / f"{world}.py"
+    if additions.is_file():
+        import runpy
+        runpy.run_path(str(additions))["furnish"](workshop)
+    workshop.finish()
     orient_scene_for_gltf()
     bpy.context.scene["worldId"] = world
     bpy.context.scene["pipeline"] = "scripts/blender/build_worlds.py"
     bpy.context.scene["assetManifest"] = json.dumps(ASSET_MANIFEST, separators=(",", ":"))
-    blend_path = SOURCE / f"{world}.blend"
-    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True)
+
+
+def export_world(world: str) -> None:
+    if bpy.context.scene.get("worldId") != world:
+        raise ValueError("Open the intended world before exporting")
     export_glb(OUTPUT / f"{world}-cinematic.raw.glb", True)
     export_glb(OUTPUT / f"{world}-lite.raw.glb", False)
     print(f"Built {world}: {len(bpy.data.objects)} objects, {len(bpy.data.materials)} materials")
 
 
-for world_id in SELECTED_WORLDS:
-    build_world(world_id)
+if __name__ == "__main__":
+    if not bpy.app.background or bpy.data.filepath:
+        raise RuntimeError("Run in a fresh background process")
+    for world_id in ARGS.worlds or WORLD_IDS:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.scene.name = f"Library - {world_id}"
+        assemble_world(world_id)
+        # Local regeneration never overwrites an editable source. Hosts with
+        # a checked save workflow can call assemble_world and export_world
+        # independently on an explicitly opened, isolated source.
+        blend_path = SOURCE / f"{world_id}.blend"
+        if not blend_path.exists():
+            bpy.data.libraries.write(str(blend_path), {bpy.context.scene}, compress=True)
+        export_world(world_id)

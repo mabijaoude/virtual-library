@@ -102,11 +102,17 @@ beforeEach(() => {
     exitPointerLock: vi.fn(() => { doc.pointerLockElement = null; doc.dispatchEvent(new Event("pointerlockchange")); }) });
   hooks.three = { camera, gl: { domElement: canvas }, scene: new THREE.Scene() };
   vi.stubGlobal("window", browser); vi.stubGlobal("document", doc); vi.stubGlobal("HTMLElement", TestCanvas);
-  props = { books: [book], world, sceneMode: "browse", onModeChange: vi.fn(), onFocusComplete: vi.fn(), onSelectBook: vi.fn(), interactionEnabled: false };
+  props = { books: [book], shelves: [], reducedMotion: false, world, sceneMode: "browse", onModeChange: vi.fn(), onFocusComplete: vi.fn(), onSelectBook: vi.fn(), interactionEnabled: false };
 });
 afterEach(() => { unmount(); vi.unstubAllGlobals(); });
 
 describe("explicit scene commands while a dialog blocks movement", () => {
+  it("lands on the requested shelf in one frame with reduced motion", () => {
+    render({ focusBook: book, sceneMode: "focus", reducedMotion: true });
+    frames(1);
+    expect(camera.position.distanceTo(focusPoseForBook(book, world).position)).toBeLessThan(.001);
+  });
+
   it("returns immediately to the entrance and resists a stale selected-book prop on following frames", () => {
     render({ focusBook: book, sceneMode: "focus" });
     frames(90);

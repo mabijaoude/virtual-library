@@ -10,6 +10,7 @@ public/library-search-shards/
 .cache/
 .asset-cache/
 .tools/
+__pycache__/
 art-source/worlds/*.blend
 art-source/worlds/*.blend1
 public/worlds/assets/models/*.raw.glb

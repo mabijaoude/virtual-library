@@ -1,8 +1,8 @@
 # Application screenshots
 
-Captured on 2026-09-06 from the running content-neutral reference application, based on source revision `441a451`. The collection contains only the bundled Start Here guide.
+Captured on 2026-12-26 from a local build of the nine-room update based on `7f7f803`. The collection contains only the bundled Start Here guide.
 
-The six README images show Modern Archive, Heritage Oak, Gothic Nocturne, Lunar South Pole Archive, the Alexandrian Mouseion, and the Markdown reader. Room captures use Auto quality at normal brightness and the default 1280 by 720 browser viewport. They are application captures, not Blender renders or generated concept art.
+The [room tour](../room-tour.md) shows all nine rooms. The main README uses five of these views and the Markdown reader. Each screenshot shows the running application at Auto quality, normal brightness and a 1280 by 720 browser viewport.
 
 To refresh them:
 

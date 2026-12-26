@@ -46,7 +46,10 @@ const cleanups: Array<() => void> = [];
 beforeEach(() => {
   vi.stubGlobal("document", { createElement: (tag: string) => {
     if (tag !== "canvas") throw new Error(`Unexpected DOM element ${tag}`);
-    return { width: 0, height: 0, getContext: () => ({ fillRect: vi.fn(), fillText: vi.fn() }) };
+    return { width: 0, height: 0, getContext: () => ({
+      fillRect: vi.fn(), fillText: vi.fn(), beginPath: vi.fn(),
+      lineTo: vi.fn(), stroke: vi.fn(), arc: vi.fn(), fill: vi.fn()
+    }) };
   } });
 });
 afterEach(() => {

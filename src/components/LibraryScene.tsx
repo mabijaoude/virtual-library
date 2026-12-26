@@ -6,9 +6,11 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { bookAtlasLayout } from "../bookAtlas";
 import { recordRoomStage } from "../performance";
 import { updateAmbienceListener } from "../ambient";
-import { dampPlanarVelocity, isTapGesture, movementVectorFromInput, resolvePlanarCollisions, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
+import { dampPlanarVelocity, isTapGesture, movementVectorFromInput, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
 import type { Book, LibraryManifest, SceneMode } from "../types";
 import { focusPoseForBook, resolveBookTransform } from "../worlds/layout";
+import { resolveWalkStep, shelfCollider } from "../worlds/shelfCollision";
+import { guidedWalk } from "../worlds/guidedWalk";
 import { ScrollBays, ShelfBays } from "../worlds/shared";
 import type { QualityPreference, ResolvedQuality, SceneLoadProgress, WorldDefinition, WorldId } from "../worlds/types";
 import { ScrollCollection } from "./ScrollCollection";
@@ -263,6 +265,8 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
       )}
       <NavigationController
         books={manifest.books}
+        shelves={manifest.shelves}
+        reducedMotion={reducedMotion}
         world={world}
         focusBook={focusedBook}
         sceneMode={sceneMode}
@@ -811,8 +815,10 @@ function HeroBook({ book, world, materialsEnabled }: { book: Book; world: WorldD
   );
 }
 
-export function NavigationController({ books, world, focusBook, sceneMode, onModeChange, onFocusComplete, onSelectBook, interactionEnabled }: {
+export function NavigationController({ books, shelves, reducedMotion, world, focusBook, sceneMode, onModeChange, onFocusComplete, onSelectBook, interactionEnabled }: {
   books: Book[];
+  shelves: LibraryManifest["shelves"];
+  reducedMotion: boolean;
   world: WorldDefinition;
   focusBook?: Book;
   sceneMode: SceneMode;
@@ -839,8 +845,10 @@ export function NavigationController({ books, world, focusBook, sceneMode, onMod
   const modeRef = useRef(sceneMode);
   const focusRef = useRef<Book | undefined>(focusBook);
   const focusedSeconds = useRef(0);
+  const trip = useRef<{ target: THREE.Vector3; walk: ReturnType<typeof guidedWalk> } | undefined>(undefined);
   const completedFocus = useRef<string | undefined>(undefined);
   const booksById = useMemo(() => new Map(books.map((book) => [book.id, book])), [books]);
+  const cases = useMemo(() => shelves.map(shelf => shelfCollider(world, shelf.bayIndex ?? 0)), [world, shelves]);
   const resetTransientInput = useCallback(() => {
     keys.current.clear();
     velocity.current = { x: 0, z: 0 };
@@ -1044,7 +1052,11 @@ export function NavigationController({ books, world, focusBook, sceneMode, onMod
     };
   }, [booksById, camera, gl.domElement, interactionEnabled, onFocusComplete, onSelectBook, resetTransientInput, scene]);
 
-  useEffect(() => { focusedSeconds.current = 0; completedFocus.current = undefined; }, [focusBook?.id, world.id]);
+  useEffect(() => {
+    trip.current = undefined;
+    focusedSeconds.current = 0;
+    completedFocus.current = undefined;
+  }, [focusBook?.id, focusBook?.placement, world.id, cases]);
 
   useFrame((_, delta) => {
     const activeFocus = focusRef.current;
@@ -1052,14 +1064,16 @@ export function NavigationController({ books, world, focusBook, sceneMode, onMod
       jumpQueued.current = false;
       crouchOffset.current = 0;
       verticalMotion.current = { height: camera.position.y, velocity: 0, grounded: false };
-      focusedSeconds.current += delta;
-      const pose = focusPoseForBook(activeFocus, world);
-      camera.position.lerp(pose.position, 1 - Math.exp(-delta * 3.2));
-      camera.lookAt(pose.target);
-      if (completedFocus.current !== activeFocus.id && (focusedSeconds.current > 1.05 || camera.position.distanceTo(pose.position) < 0.05)) {
-        camera.position.copy(pose.position);
-        camera.lookAt(pose.target);
-        const direction = pose.target.clone().sub(camera.position).normalize();
+      if (!trip.current) {
+        const { position, target } = focusPoseForBook(activeFocus, world);
+        trip.current = { target, walk: guidedWalk(camera.position, position, world, cases) };
+      }
+      const { walk, target } = trip.current;
+      focusedSeconds.current = reducedMotion ? walk.duration : focusedSeconds.current + delta;
+      walk.sample(focusedSeconds.current, camera.position);
+      camera.lookAt(target);
+      if (completedFocus.current !== activeFocus.id && focusedSeconds.current >= walk.duration) {
+        const direction = target.clone().sub(camera.position).normalize();
         yaw.current = targetYaw.current = Math.atan2(-direction.x, -direction.z);
         pitch.current = targetPitch.current = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
         completedFocus.current = activeFocus.id;
@@ -1092,13 +1106,11 @@ export function NavigationController({ books, world, focusBook, sceneMode, onMod
       (hasMovementInput ? world.motion.acceleration : world.motion.braking) * control,
       delta
     );
-    const resolved = resolvePlanarCollisions(
+    const resolved = resolveWalkStep(
       { x: camera.position.x, z: camera.position.z },
       { x: camera.position.x + velocity.current.x * delta, z: camera.position.z + velocity.current.z * delta },
-      world.bounds,
-      world.obstacles,
-      0.32,
-      world.walkablePolygon
+      world,
+      cases
     );
     camera.position.x = resolved.x;
     camera.position.z = resolved.z;

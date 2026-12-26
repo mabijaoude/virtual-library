@@ -25,7 +25,8 @@ export function mountTestScene(render: () => ReactNode, hooks: SceneTestHooks) {
     const args = (props.args ?? []) as unknown[];
     const constructors = { boxGeometry: THREE.BoxGeometry, cylinderGeometry: THREE.CylinderGeometry,
       torusGeometry: THREE.TorusGeometry, sphereGeometry: THREE.SphereGeometry, circleGeometry: THREE.CircleGeometry,
-      planeGeometry: THREE.PlaneGeometry, latheGeometry: THREE.LatheGeometry, icosahedronGeometry: THREE.IcosahedronGeometry };
+      planeGeometry: THREE.PlaneGeometry, latheGeometry: THREE.LatheGeometry, icosahedronGeometry: THREE.IcosahedronGeometry,
+      tubeGeometry: THREE.TubeGeometry };
     if (type in constructors || type === "primitive") {
       const Constructor = constructors[type as keyof typeof constructors] as unknown as new (...args: unknown[]) => THREE.BufferGeometry;
       const geometry = type === "primitive" ? props.object : new Constructor(...args);

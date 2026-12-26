@@ -1010,14 +1010,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, .pdf-convert-li
 .catalog-error span { min-width: 0; flex: 1; }
 .catalog-error button { min-height: 28px; }
 
+.preview-mode .scene-hotspot { display: none; }
 .antikythera-plaque-trigger {
-  width: 168px;
-  min-height: 70px;
+  position: relative;
+  width: 44px;
+  height: 44px;
   display: grid;
-  gap: 3px;
-  padding: 10px 12px;
+  place-items: center;
+  padding: 0;
   border: 1px solid rgba(224, 197, 137, .72);
-  border-radius: 3px;
+  border-radius: 50%;
   color: #f3dfad;
   background:
     linear-gradient(135deg, rgba(123, 88, 45, .98), rgba(47, 35, 24, .98)),
@@ -1029,20 +1031,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, .pdf-convert-li
   transition: opacity .16s ease, visibility .16s ease, border-color .16s ease, background .16s ease;
 }
 .antikythera-plaque-trigger span {
-  color: #d8b66f;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .16em;
+  font: italic bold 24px Georgia, serif;
 }
 .antikythera-plaque-trigger strong {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  width: max-content;
+  padding: 7px 12px;
+  border-radius: 3px;
+  background: #38291c;
+  pointer-events: none;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.04;
 }
-.antikythera-plaque-trigger small {
-  color: #e9d9b9;
-  font-size: 9px;
+.antikythera-plaque-trigger:is(:hover, :focus-visible) strong {
+  display: block;
 }
 .antikythera-plaque-trigger:hover {
   border-color: #efd18b;

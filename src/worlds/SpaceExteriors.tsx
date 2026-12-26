@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ResolvedQuality, WorldDefinition } from "./types";
 import { LunarSurveyRover } from "./LunarRover";
+import { cloudSurface, cloudVertex, dustLane, skyVertex } from "./arkshipSky";
 import { createLunarTerrain, createLunarTracks, createRegolithGrain, lunarHeight, lunarSurfaceSampler, LUNAR_ROVER } from "./lunarTerrain";
 
 const arkshipClock = { elapsed: 0 };
@@ -85,14 +86,14 @@ export function LunarExterior({ world, quality, reducedMotion }: {
   return (
     <group ref={exterior} raycast={() => null}>
       <ambientLight intensity={0.052} color="#82939a" />
-      <directionalLight ref={sun} position={[-82, 38, -42]} color="#eef5f3" intensity={quality === "cinematic" ? 4.5 : quality === "balanced" ? 4.3 : 4.1} />
+      <directionalLight ref={sun} position={[-82, 12, -42]} color="#eef5f3" intensity={quality === "cinematic" ? 5 : 4.8} />
       <points geometry={stars.geometry} frustumCulled={false} renderOrder={-5}>
         <pointsMaterial vertexColors size={quality === "lite" ? 0.82 : 1.08} sizeAttenuation transparent opacity={0.86} depthWrite={false} fog={false} toneMapped={false} />
       </points>
-      <group ref={earth} position={[9.2, 11.7, -126]} rotation-y={-0.78} renderOrder={-3}>
+      <group ref={earth} position={[7.2, 13.9, -126]} rotation-y={-0.78} renderOrder={-3}>
         <mesh>
           <sphereGeometry args={[4.2, quality === "cinematic" ? 64 : 36, quality === "cinematic" ? 40 : 24]} />
-          <meshStandardMaterial map={maps.earth} color="#dcecf3" roughness={0.92} metalness={0} emissive="#0b1f31" emissiveMap={maps.earth} emissiveIntensity={0.13} fog={false} />
+          <meshStandardMaterial map={maps.earth} color="#dcecf3" roughness={0.92} metalness={0} emissive="#9dcaf5" emissiveMap={maps.earth} emissiveIntensity={0.75} fog={false} />
         </mesh>
         <mesh scale={1.045}>
           <sphereGeometry args={[4.2, quality === "cinematic" ? 56 : 32, quality === "cinematic" ? 36 : 20]} />
@@ -258,7 +259,7 @@ const earthAtmosphereFragmentShader = `
   varying vec3 vNormal;
   varying vec3 vViewDirection;
   void main() {
-    float rim = pow(1.0 - max(dot(vNormal, vViewDirection), 0.0), 2.35);
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDirection))), 2.35);
     gl_FragColor = vec4(0.18, 0.58, 1.0, rim * 0.72);
   }
 `;
@@ -278,7 +279,7 @@ const arkshipAtmosphereFragmentShader = `
   varying vec3 vNormal;
   varying vec3 vViewDirection;
   void main() {
-    float rim = pow(1.0 - max(dot(vNormal, vViewDirection), 0.0), 2.8);
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewDirection))), 3.4);
     vec3 color = mix(vec3(0.16, 0.34, 0.62), vec3(0.46, 0.72, 0.92), rim);
     gl_FragColor = vec4(color, rim * 0.46);
   }
@@ -297,13 +298,13 @@ const arkshipRingFragmentShader = `
   void main() {
     float radius = length(vUv - vec2(0.5)) * 2.0;
     float bandPosition = clamp((radius - 0.7333) / 0.2667, 0.0, 1.0);
-    float edge = smoothstep(0.0, 0.07, bandPosition) * smoothstep(1.0, 0.91, bandPosition);
+    float edge = smoothstep(0.0, 0.07, bandPosition) * (1.0 - smoothstep(0.91, 1.0, bandPosition));
     float fineBands = 0.55 + 0.28 * sin(bandPosition * 118.0) + 0.14 * sin(bandPosition * 287.0);
     float division = smoothstep(0.018, 0.055, abs(bandPosition - 0.57));
     vec3 innerColor = vec3(0.42, 0.48, 0.58);
     vec3 outerColor = vec3(0.72, 0.66, 0.54);
     vec3 color = mix(innerColor, outerColor, bandPosition) * (0.78 + fineBands * 0.22);
-    float alpha = edge * division * (0.18 + fineBands * 0.13);
+    float alpha = edge * division * (0.31 + fineBands * 0.28);
     gl_FragColor = vec4(color, alpha);
   }
 `;
@@ -370,6 +371,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   const nearRef = useRef<THREE.Points>(null);
   const streakRef = useRef<THREE.Mesh>(null);
   const planetRef = useRef<THREE.Group>(null);
+  const clouds = useMemo(() => ({ bands: { value: maps.planet }, drift: { value: 0 } }), [maps.planet]);
   const nebulaNear = useRef<THREE.Mesh>(null);
   const nebulaFar = useRef<THREE.Mesh>(null);
 
@@ -414,8 +416,8 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
     }
     if (planetRef.current) {
       planetRef.current.position.x = 54 - planetPhase * 108;
-      planetRef.current.position.y = 9 + Math.sin(planetPhase * Math.PI * 2) * 3.5;
-      planetRef.current.rotation.y += delta * 0.012;
+      planetRef.current.position.y = 23 + Math.sin(planetPhase * Math.PI * 2) * 3.5;
+      clouds.drift.value += delta * 0.002;
     }
     if (nebulaNear.current) nebulaNear.current.position.x = -34 + Math.sin(arkshipClock.elapsed * 0.018) * 18;
     if (nebulaFar.current) nebulaFar.current.position.x = 24 - Math.sin(arkshipClock.elapsed * 0.011) * 9;
@@ -423,6 +425,10 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
 
   return (
     <group rotation-y={-Math.PI / 2} raycast={() => null}>
+      <mesh renderOrder={5}>
+        <sphereGeometry args={[840, 48, 24]} />
+        <shaderMaterial vertexShader={skyVertex} fragmentShader={dustLane} side={THREE.BackSide} depthWrite={false} toneMapped={false} />
+      </mesh>
       <points ref={starsRef} geometry={stars.geometry} frustumCulled={false} renderOrder={-6}>
         <pointsMaterial vertexColors size={quality === "lite" ? 0.62 : quality === "balanced" ? 0.78 : 0.88} sizeAttenuation transparent opacity={0.96} depthWrite={false} fog={false} toneMapped={false} />
       </points>
@@ -449,10 +455,10 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
           )}
         </>
       )}
-      <group ref={planetRef} position={[0, 9, -250]}>
-        <mesh rotation-y={-0.9} renderOrder={-3}>
+      <group ref={planetRef} position={[0, 23, -250]} scale={1.48} rotation-z={-0.22}>
+        <mesh renderOrder={-3}>
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
-          <meshStandardMaterial map={maps.planet} bumpMap={maps.planet} bumpScale={0.48} color="#b2c7d7" roughness={0.88} emissive="#08111f" emissiveIntensity={0.1} transparent={false} opacity={ARKSHIP_EXTERIOR_DESIGN.planetSurfaceOpacity} depthWrite fog={false} />
+          <shaderMaterial vertexShader={cloudVertex} fragmentShader={cloudSurface} uniforms={clouds} toneMapped={false} />
         </mesh>
         <mesh scale={1.038} renderOrder={-2}>
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
@@ -515,22 +521,18 @@ function ArkshipExteriorHull({ world, quality }: { world: WorldDefinition; quali
           </mesh>
         </group>
       ))}
-      {[-11.4, -5.7, 0, 5.7, 11.4].map((x) => (
-        <group key={`rib-${x}`} position={[x, 1.75, -12.35]}>
+      {[-11.7, -6, -0.3, 5.4, 11.1].map((x) => (
+        <group key={`rib-${x}`} position={[x, 0.98, -12.35]}>
           <mesh rotation-z={x < 0 ? -0.18 : 0.18}>
             <boxGeometry args={[0.22, 1.55, 0.3]} />
             <meshStandardMaterial color="#708792" roughness={0.3} metalness={0.88} />
           </mesh>
           <mesh position={[0, 0.72, -0.12]}>
             <boxGeometry args={[1.05, 0.12, 0.22]} />
-            <meshStandardMaterial color="#344a57" roughness={0.35} metalness={0.82} />
+            <meshStandardMaterial color="#8ea2ad" emissive="#195567" roughness={0.35} metalness={0.42} />
           </mesh>
         </group>
       ))}
-      <mesh position={[-0.25, 2.62, -13.05]}>
-        <boxGeometry args={[24.4, 0.12, 0.18]} />
-        <meshStandardMaterial color="#637b86" roughness={0.3} metalness={0.9} />
-      </mesh>
       <mesh position={[-7.4, 2.2, -14.2]}>
         <cylinderGeometry args={[0.1, 0.16, 4.0, 14]} />
         <meshStandardMaterial color={world.scene.metal} roughness={0.3} metalness={0.86} />
@@ -538,14 +540,6 @@ function ArkshipExteriorHull({ world, quality }: { world: WorldDefinition; quali
       <mesh position={[-7.4, 4.15, -14.2]} rotation-x={Math.PI / 2}>
         <torusGeometry args={[0.72, 0.055, 10, 40]} />
         <meshStandardMaterial color="#738c98" roughness={0.28} metalness={0.88} />
-      </mesh>
-      <mesh position={[7.8, 2.15, -14.5]} rotation-z={-0.28}>
-        <boxGeometry args={[0.18, 4.3, 0.22]} />
-        <meshStandardMaterial color="#718893" roughness={0.32} metalness={0.86} />
-      </mesh>
-      <mesh position={[8.35, 4.05, -14.5]} rotation-z={-0.28}>
-        <boxGeometry args={[2.3, 0.08, 0.14]} />
-        <meshStandardMaterial color="#718893" roughness={0.32} metalness={0.86} />
       </mesh>
       {navigationLights.map((x, index) => (
         <mesh key={x} position={[x, 1.25, -10.98]}>

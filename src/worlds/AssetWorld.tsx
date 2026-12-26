@@ -14,6 +14,7 @@ import { RoomGrounding } from "./RoomGrounding";
 import { DecoEntrance, RenaissanceEntrance } from "./RefinedEntrances";
 import { RENAISSANCE_DOME, RENAISSANCE_SOFFIT } from "./renaissanceArchitecture";
 import { InstancedBoxes } from "./shared";
+import { GOTHIC_CANDLE_STAND_POSITIONS } from "./gothicPlan";
 import { ALEXANDRIA_ENTRANCE_DESIGN } from "./alexandriaEntrance";
 import { ANTIKYTHERA_DISPLAY_LAYOUT, ANTIKYTHERA_EXHIBIT } from "./antikythera";
 import { ARKSHIP_NAVIGATION_DESIGN } from "./arkshipNavigation";
@@ -59,7 +60,7 @@ function releaseResource(key: string) {
   resourceDisposals.set(key, timer);
 }
 
-export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady, onReady, exterior }: WorldEnvironmentProps & { world: WorldDefinition; exterior?: ReactNode }) {
+export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady, onReady, exterior, children }: WorldEnvironmentProps & { world: WorldDefinition; exterior?: ReactNode; children?: ReactNode }) {
   const [modelReady, setModelReady] = useState(false);
   const [practicalsReady, setPracticalsReady] = useState(false);
   const [detailsReady, setDetailsReady] = useState(false);
@@ -97,6 +98,7 @@ export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady,
       </Suspense>
       <Suspense fallback={null}>
         <RoomDetails world={world} quality={quality} reducedMotion={reducedMotion} />
+        {children}
         <AssetReadySignal onReady={() => setDetailsReady(true)} />
       </Suspense>
       <Suspense fallback={null}>
@@ -392,8 +394,8 @@ type BackplatePanel = {
 
 const BACKPLATES: Partial<Record<WorldDefinition["id"], BackplatePanel[]>> = {
   heritage: [
-    { position: [-5.8, 4.68, -10.49], size: [2.48, 4.25], slice: [0, 0.42] },
-    { position: [5.8, 4.68, -10.49], size: [2.48, 4.25], slice: [0.58, 0.42] }
+    { position: [-5.6, 6.671, -10.49], size: [4.34, 1.148], slice: [0, 0.47] },
+    { position: [5.6, 6.671, -10.49], size: [4.34, 1.148], slice: [0.53, 0.47] }
   ],
   gothic: [
     // Flank the entrance, facing into the nave; the apse shelves obscured
@@ -403,7 +405,6 @@ const BACKPLATES: Partial<Record<WorldDefinition["id"], BackplatePanel[]>> = {
   ],
   modern: [{ position: [0, 4.15, -9.41], size: [20.5, 6.7] }],
   renaissance: [{ position: [0, 4.0, -11.28], size: [10.9, 6.3] }],
-  foundry: [{ position: [0, 4.65, -10.21], size: [12.8, 4.8] }],
 };
 
 function WorldBackplates({ world, quality }: { world: WorldDefinition; quality: ResolvedQuality }) {
@@ -419,6 +420,7 @@ function WorldBackplates({ world, quality }: { world: WorldDefinition; quality: 
       releaseResource(key);
     };
   }, [quality, source, url]);
+  if (world.id === "foundry") return <FoundrySkyline texture={source} />;
   return (
     <group>
       {(BACKPLATES[world.id] || []).map((panel, index) => (
@@ -428,6 +430,25 @@ function WorldBackplates({ world, quality }: { world: WorldDefinition; quality: 
       ))}
     </group>
   );
+}
+
+function FoundrySkyline({ texture }: { texture: THREE.Texture }) {
+  const sky = useMemo(() => {
+    const map = texture.clone();
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.MirroredRepeatWrapping;
+    map.repeat.x = 4;
+    map.offset.x = 0.43;
+    map.needsUpdate = true;
+    return map;
+  }, [texture]);
+  useEffect(() => () => sky.dispose(), [sky]);
+  // The gantries are at 16–20 m and the furnaces at 21–41 m. Keep the
+  // lights of the distant city beyond both, seen through all four openings.
+  return <mesh position-y={5.8} renderOrder={-1}>
+    <cylinderGeometry args={[68,68,64,80,1,true]} />
+    <meshBasicMaterial map={sky} side={THREE.BackSide} fog={false} color="#cedde8" />
+  </mesh>;
 }
 
 function Backplate({ world, texture, panel }: { world: WorldDefinition; texture: THREE.Texture; panel: BackplatePanel }) {
@@ -442,8 +463,7 @@ function Backplate({ world, texture, panel }: { world: WorldDefinition; texture:
     return clone;
   }, [panel.slice, texture]);
   useEffect(() => () => map.dispose(), [map]);
-  const tint = world.id === "gothic" ? "#53647d"
-    : world.id === "foundry" ? "#728589"
+  const tint = world.id === "gothic" ? "#99b3d9"
       : world.id === "deco" ? "#77766e"
         : world.id === "alexandria" ? "#f2e8d4"
           : "#c8c3b7";
@@ -679,7 +699,6 @@ function BoundaryArchitecture({ world }: { world: WorldDefinition }) {
     <instancedMesh ref={mesh} args={[undefined, undefined, parts.length]} castShadow receiveShadow frustumCulled={false}>
       <boxGeometry />
       <meshStandardMaterial
-        vertexColors
         map={maps.map}
         normalMap={maps.normalMap}
         normalScale={new THREE.Vector2(satin ? 0.12 : world.id === "modern" ? 0.16 : 0.22, satin ? 0.12 : world.id === "modern" ? 0.16 : 0.22)}
@@ -688,7 +707,7 @@ function BoundaryArchitecture({ world }: { world: WorldDefinition }) {
         envMapIntensity={satin ? 0.3 : 1}
         metalness={world.id === "deco" || world.id === "foundry" || world.id === "lunar" || world.id === "arkship" ? 0.34 : 0.08}
         emissive={world.scene.wall}
-        emissiveIntensity={0.06}
+        emissiveIntensity={world.id === "gothic" ? 0.21 : 0.06}
       />
     </instancedMesh>
   );
@@ -918,7 +937,7 @@ function addBoundaryCorridor(
 
 function corridorProfile(world: WorldDefinition) {
   switch (world.boundary.style) {
-    case "georgian": return { floor: "#27120d", ceiling: "#392016", wall: "#4a281c", door: "#2a120d", trim: "#8d5a31", hardware: "#c3a05b", light: "#ffd59b" };
+    case "georgian": return { floor: "#27120d", ceiling: "#392016", wall: "#4a281c", door: "#613424", trim: "#a36b3a", hardware: "#d5b675", light: "#ffd59b" };
     case "gothic": return { floor: "#17191e", ceiling: "#252832", wall: "#3b3d44", door: "#352229", trim: "#69727e", hardware: "#b78b79", light: "#ffb16b" };
     case "modern": return { floor: "#b8ad99", ceiling: "#e1e3df", wall: "#d5d8d5", door: "#71818a", trim: "#27343d", hardware: "#a8d9f5", light: "#d8f2ff" };
     case "renaissance": return { floor: "#7f452b", ceiling: "#d8c79c", wall: "#c8b78d", door: "#4b281a", trim: "#9c683d", hardware: "#c69a58", light: "#ffe2a8" };
@@ -1011,20 +1030,35 @@ function GothicRoseWindow({ texture, frame }: { texture: THREE.Texture; frame: s
         size={[3.82, 3.82]}
         frame={frame}
         round
-        emissiveIntensity={0.16}
+        emissiveIntensity={0.92}
       />
     </group>
   );
 }
 
-const GOTHIC_CANDLE_STAND_POSITIONS = [-7.2, 0, 7.2] as const;
-
 function GothicCandleStandLights() {
+  const halo = useMemo(() => {
+    const size = 64;
+    const pixels = new Uint8Array(size * size * 4).fill(255);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const r = Math.hypot((x + 0.5) / 32 - 1, (y + 0.5) / 32 - 1);
+      pixels[4 * (y * size + x) + 3] = Math.round(255 * Math.pow(Math.max(0, 1 - r), 3.2));
+    }
+    const map = new THREE.DataTexture(pixels, size, size);
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return map;
+  }, []);
+  useEffect(() => () => halo.dispose(), [halo]);
   return (
     <>
-      {([-3.75, 3.75] as const).flatMap((x) =>
+      {([-3.14, 3.14] as const).flatMap((x) =>
         GOTHIC_CANDLE_STAND_POSITIONS.map((z) => (
             <group key={`${x}:${z}`} position={[x, 1.64, z]} raycast={() => null}>
+              <sprite scale={[0.93, 1.14, 1]} raycast={() => null}>
+                <spriteMaterial map={halo} color="#ff9e3d" transparent opacity={0.49}
+                  depthWrite={false} blending={THREE.AdditiveBlending} />
+              </sprite>
               <mesh scale={[0.7, 1.35, 0.7]}>
                 <sphereGeometry args={[0.055, 12, 8]} />
                 <meshStandardMaterial
@@ -1038,7 +1072,7 @@ function GothicCandleStandLights() {
               <pointLight
                 position={[0, 0.08, 0]}
                 color="#ffad67"
-                intensity={0.78}
+                intensity={1.24}
                 distance={6}
                 decay={2}
                 castShadow={false}
@@ -1068,7 +1102,7 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
   return (
     <group>
       <pointLight ref={light} position={position} color={world.scene.practical} intensity={world.scene.practicalIntensity * 0.48} distance={world.id === "modern" ? 20 : 13} decay={2} />
-      {world.id === "heritage" && <><HeritageGalleryRails /><HeritageBankerLamps /><HeritageShelfWashLights /><HeritageFire reducedMotion={reducedMotion} /></>}
+      {world.id === "heritage" && <><HeritageBankerLamps /><HeritageShelfWashLights /><HeritageFire reducedMotion={reducedMotion} /></>}
       {(world.id === "heritage" || world.id === "gothic") && <PeriodChandelier world={world} />}
       {world.id === "gothic" && <>
         <GothicCandleStandLights />
@@ -1077,18 +1111,14 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
         <ModernDaylightIndex reducedMotion={reducedMotion} />
       </>}
       {world.id === "deco" && <>
-        <DecoFloorInlay />
-        <DecoIndexTower reducedMotion={reducedMotion} />
         <pointLight position={[-5.2, 5.8, 0]} color="#f3d49b" intensity={14} distance={12} decay={2} castShadow={false} />
         <pointLight position={[5.2, 5.8, 0]} color="#f3d49b" intensity={14} distance={12} decay={2} castShadow={false} />
-        <pointLight position={[0, 2.4, -3.4]} color="#64bbaa" intensity={0.62} distance={7} decay={2} />
+        {[-1, 1].map(side => <pointLight key={side} position={[side * 3.97, 1.23, -1.74]} color="#ffda98" intensity={2.45} distance={3.7} decay={2} />)}
       </>}
       {world.id === "foundry" && <>
-        <FoundryServiceRuns />
-        <FoundryAetherClock reducedMotion={reducedMotion} />
-        <pointLight position={[-6.5, 3.2, 1.5]} color="#eb9d46" intensity={2.3} distance={11} decay={2} />
-        <pointLight position={[6.5, 3.2, 1.5]} color="#19d9d1" intensity={2.2} distance={11} decay={2} />
-        <pointLight position={[0, 2.2, -5.6]} color="#c94889" intensity={1.4} distance={9} decay={2} />
+        <pointLight position={[-4, 5.9, 2.5]} color="#ffc674" intensity={33} distance={11} decay={2} />
+        <pointLight position={[4, 5.9, 2.5]} color="#ffae67" intensity={31} distance={11} decay={2} />
+        <pointLight position={[0, 3.7, -4.2]} color="#f9489f" intensity={14.5} distance={10} decay={2} />
       </>}
       {world.id === "arkship" && <>
         <ArkshipAstrogationDisplay reducedMotion={reducedMotion} />
@@ -1102,9 +1132,6 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
         <pointLight position={[0, 2.8, 0.2]} color="#75c8e6" intensity={0.62} distance={7} decay={2} />
         <pointLight position={[4, 3.8, 8.8]} color="#dc943f" intensity={0.58} distance={6} decay={2} />
       </>}
-      {world.id === "renaissance" && (<>
-        <RenaissanceFountain reducedMotion={reducedMotion} />
-      </>)}
       {world.id === "alexandria" && <>
         <AntikytheraExhibit reducedMotion={reducedMotion} />
         <pointLight position={[0.3, ANTIKYTHERA_DISPLAY_LAYOUT.caseCenterY + 0.15, 1.18]} color="#efbd72" intensity={0.76} distance={5.8} decay={2} />
@@ -1115,7 +1142,7 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
 
 function shouldHideWorldObject(worldId: WorldDefinition["id"], name: string, assetSource: string) {
   const hiddenByWorld: Record<WorldDefinition["id"], string[]> = {
-    heritage: ["banker lamp", "fire glow", "oxblood armchair", "georgian chandelier", "balcony ", "baluster "],
+    heritage: ["banker lamp", "fire glow", "oxblood armchair", "georgian chandelier"],
     gothic: ["rose glass", "gothic reliquary", "nave statue", "nave iron chandelier"],
     modern: ["modern chair west", "modern chair east", "glass bridge", "bridge rail", "north concrete datum", "cobalt index ring"],
     renaissance: ["humanist bust", "illuminator table", "scribe table", "lapis writing surface", "fountain water", "fountain jet"],
@@ -1359,18 +1386,18 @@ function AntikytheraExhibit({ reducedMotion }: { reducedMotion: boolean }) {
         <cylinderGeometry args={[0.035, 0.055, ANTIKYTHERA_DISPLAY_LAYOUT.plaqueStemHeight, 12]} />
         <meshStandardMaterial color="#765631" metalness={0.72} roughness={0.36} />
       </mesh>
-      <Html position={[0.78, 1.7, 0.92]} center distanceFactor={7.2} zIndexRange={[24, 12]} occlude={false}>
+      <Html position={[0.78, 1.58, 0.92]} center zIndexRange={[24, 12]} occlude={false}>
         <button
           ref={trigger}
           type="button"
           className="antikythera-plaque-trigger scene-hotspot"
+          aria-label="Inspect the Antikythera Mechanism"
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(true)}
         >
-          <span>EXHIBIT 01</span>
-          <strong>Antikythera Mechanism</strong>
-          <small>Tap to investigate</small>
+          <span aria-hidden="true">i</span>
+          <strong aria-hidden="true">Antikythera Mechanism</strong>
         </button>
       </Html>
 
@@ -1976,120 +2003,6 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
   );
 }
 
-function FoundryAetherClock({ reducedMotion }: { reducedMotion: boolean }) {
-  const rotor = useRef<THREE.Group>(null);
-  const counterRotor = useRef<THREE.Group>(null);
-  const blades = useRef<THREE.InstancedMesh>(null);
-  const core = useRef<THREE.Mesh>(null);
-  useEffect(() => {
-    if (!blades.current) return;
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3(0.82, 0.09, 0.11);
-    for (let index = 0; index < 8; index += 1) {
-      const angle = index * Math.PI / 4;
-      quaternion.setFromEuler(new THREE.Euler(0, 0, angle));
-      matrix.compose(new THREE.Vector3(Math.cos(angle) * 0.5, Math.sin(angle) * 0.5, 0), quaternion, scale);
-      blades.current.setMatrixAt(index, matrix);
-    }
-    blades.current.instanceMatrix.needsUpdate = true;
-  }, []);
-  useFrame(({ clock }, delta) => {
-    if (reducedMotion) return;
-    if (rotor.current) rotor.current.rotation.z += delta * 0.34;
-    if (counterRotor.current) counterRotor.current.rotation.z -= delta * 0.16;
-    if (core.current) {
-      const pulse = 0.92 + Math.sin(clock.elapsedTime * 2.1) * 0.08;
-      core.current.scale.setScalar(pulse);
-    }
-  });
-  return (
-    <group position={[0, 2.76, 3.35]} raycast={() => null}>
-      <mesh position={[0, -2.28, 0]} castShadow receiveShadow>
-        <boxGeometry args={[3.65, 0.92, 1.36]} />
-        <meshStandardMaterial color="#101a20" metalness={0.62} roughness={0.42} />
-      </mesh>
-      <mesh position={[0, -1.75, 0.02]} castShadow>
-        <boxGeometry args={[3.28, 0.16, 1.04]} />
-        <meshStandardMaterial color="#9b6539" metalness={0.78} roughness={0.3} />
-      </mesh>
-      {[-0.92, 0.92].map((x) => (
-        <mesh key={x} position={[x, -0.88, 0]} castShadow>
-          <boxGeometry args={[0.1, 1.78, 0.1]} />
-          <meshStandardMaterial color="#83502f" metalness={0.72} roughness={0.38} />
-        </mesh>
-      ))}
-      <group ref={rotor}>
-        <mesh castShadow>
-          <torusGeometry args={[1.34, 0.09, 10, 64]} />
-          <meshStandardMaterial color="#a66f3d" metalness={0.78} roughness={0.31} />
-        </mesh>
-        <instancedMesh ref={blades} args={[undefined, undefined, 8]} castShadow>
-          <boxGeometry />
-          <meshStandardMaterial color="#16242a" metalness={0.62} roughness={0.38} />
-        </instancedMesh>
-      </group>
-      <group ref={counterRotor} rotation-z={0.32}>
-        <mesh>
-          <torusGeometry args={[0.88, 0.035, 8, 56]} />
-          <meshBasicMaterial color="#1ce4db" transparent opacity={0.74} toneMapped={false} />
-        </mesh>
-        <mesh rotation-z={Math.PI / 2}>
-          <torusGeometry args={[1.08, 0.025, 8, 56]} />
-          <meshBasicMaterial color="#e04a99" transparent opacity={0.62} toneMapped={false} />
-        </mesh>
-      </group>
-      <mesh ref={core} rotation-x={Math.PI / 2} castShadow>
-        <cylinderGeometry args={[0.24, 0.24, 0.42, 20]} />
-        <meshStandardMaterial color="#dafcf8" emissive="#19d9d1" emissiveIntensity={1.1} metalness={0.28} roughness={0.24} toneMapped={false} />
-      </mesh>
-      <pointLight color="#22e7de" intensity={0.62} distance={5.2} decay={2} />
-    </group>
-  );
-}
-
-function RenaissanceFountain({ reducedMotion }: { reducedMotion: boolean }) {
-  const surface = useRef<THREE.Mesh>(null);
-  const jet = useRef<THREE.Mesh>(null);
-  const ripples = useRef<THREE.Mesh[]>([]);
-  useFrame(({ clock }, delta) => {
-    if (!reducedMotion && surface.current) surface.current.rotation.z += delta * 0.045;
-    if (!reducedMotion && jet.current) {
-      const scale = 0.94 + Math.sin(clock.elapsedTime * 2.4) * 0.06;
-      jet.current.scale.y = scale;
-      // Anchor the stream to the pedestal rather than lifting its lower end.
-      jet.current.position.y = 1.72 + 0.46 * scale;
-    }
-    ripples.current.forEach((ripple, index) => {
-      if (!ripple || reducedMotion) return;
-      const phase = (clock.elapsedTime * 0.17 + index / ripples.current.length) % 1;
-      const scale = 0.48 + phase * 0.55;
-      ripple.scale.setScalar(scale);
-      const material = ripple.material as THREE.MeshBasicMaterial;
-      material.opacity = (1 - phase) * 0.34;
-    });
-  });
-  return (
-    <group raycast={() => null}>
-      <mesh ref={surface} position={[0, 0.601, 0]} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[1.84, 64]} />
-        <WorldGlassMaterial color="#638680" roughness={0.16} metalness={0.02} transmission={0.16} clearcoat={0.65} clearcoatRoughness={0.14} transparent opacity={0.76} />
-      </mesh>
-      {[0, 1, 2].map((index) => (
-        <mesh key={index} ref={(node) => { if (node) ripples.current[index] = node; }} position={[0, 0.611 + index * 0.001, 0]} rotation-x={Math.PI / 2} scale={0.58 + index * 0.19}>
-          <torusGeometry args={[1.34, 0.018, 7, 56]} />
-          <meshBasicMaterial color="#c6f0e4" transparent opacity={0.28} depthWrite={false} toneMapped={false} />
-        </mesh>
-      ))}
-      <mesh ref={jet} position={[0, 2.18, 0]}>
-        <cylinderGeometry args={[0.025, 0.045, 0.92, 12]} />
-        <WorldGlassMaterial color="#c9e2de" roughness={0.12} transmission={0.38} transparent opacity={0.52} />
-      </mesh>
-      <pointLight position={[0, 1.25, 0]} color="#8fd0c7" intensity={0.28} distance={4.2} decay={2} />
-    </group>
-  );
-}
-
 function ArkshipNavigationWall({ reducedMotion }: { reducedMotion: boolean }) {
   const gl = useThree((state) => state.gl);
   const displayMaterials = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
@@ -2187,82 +2100,40 @@ function ArkshipNavigationWall({ reducedMotion }: { reducedMotion: boolean }) {
   );
 }
 
-function HeritageGalleryRails() {
-  const rails = useRef<THREE.InstancedMesh>(null);
-  useEffect(() => {
-    if (!rails.current) return;
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const postPositions = Array.from({ length: 15 }, (_, index) => -9.1 + index * 1.3);
-    let index = 0;
-    for (const x of [-8.62, 8.62]) {
-      for (const y of [6.2, 7.08]) {
-        matrix.compose(new THREE.Vector3(x, y, 0), quaternion, new THREE.Vector3(0.075, 0.075, 19.2));
-        rails.current.setMatrixAt(index, matrix);
-        index += 1;
-      }
-      for (const z of postPositions) {
-        matrix.compose(new THREE.Vector3(x, 6.64, z), quaternion, new THREE.Vector3(0.065, 0.86, 0.065));
-        rails.current.setMatrixAt(index, matrix);
-        index += 1;
-      }
-    }
-    rails.current.instanceMatrix.needsUpdate = true;
-  }, []);
-  return (
-    <instancedMesh ref={rails} args={[undefined, undefined, 34]} castShadow>
-      <boxGeometry />
-      <meshStandardMaterial color="#a77b3f" metalness={0.76} roughness={0.32} />
-    </instancedMesh>
-  );
-}
-
-// The reading hall has one table. Keep lamp instances and their lights together.
-const HERITAGE_BANKER_LAMP_X = [0] as const;
-
+/** Glass shade and its articulated brass yoke are seated on the green blotter. */
 function HeritageBankerLamps() {
-  const bases = useRef<THREE.InstancedMesh>(null);
-  const stems = useRef<THREE.InstancedMesh>(null);
-  const shades = useRef<THREE.InstancedMesh>(null);
-  useEffect(() => {
-    const matrix = new THREE.Matrix4();
-    HERITAGE_BANKER_LAMP_X.forEach((x, index) => {
-      // The Blender table top ends at y=0.96. Seat the felt foot directly on
-      // it and overlap the stem into the base so no viewing angle shows a gap.
-      matrix.makeTranslation(x, 0.99, 1.2);
-      bases.current?.setMatrixAt(index, matrix);
-      matrix.makeTranslation(x, 1.2, 1.2);
-      stems.current?.setMatrixAt(index, matrix);
-      matrix.compose(new THREE.Vector3(x, 1.42, 1.2), new THREE.Quaternion(), new THREE.Vector3(0.56, 0.13, 0.24));
-      shades.current?.setMatrixAt(index, matrix);
-    });
-    for (const mesh of [bases.current, stems.current, shades.current]) {
-      if (mesh) mesh.instanceMatrix.needsUpdate = true;
-    }
-  }, []);
   return (
-    <group>
-      <instancedMesh ref={bases} args={[undefined, undefined, HERITAGE_BANKER_LAMP_X.length]} castShadow>
-        <cylinderGeometry args={[0.16, 0.21, 0.06, 24]} />
-        <meshStandardMaterial color="#9c743c" metalness={0.78} roughness={0.27} />
-      </instancedMesh>
-      <instancedMesh ref={stems} args={[undefined, undefined, HERITAGE_BANKER_LAMP_X.length]} castShadow>
-        <cylinderGeometry args={[0.035, 0.045, 0.42, 16]} />
-        <meshStandardMaterial color="#b68a48" metalness={0.82} roughness={0.24} />
-      </instancedMesh>
-      <instancedMesh ref={shades} args={[undefined, undefined, HERITAGE_BANKER_LAMP_X.length]} castShadow>
-        <sphereGeometry args={[0.5, 24, 12]} />
-        <meshStandardMaterial color="#285544" emissive="#366e54" emissiveIntensity={0.12} roughness={0.32} metalness={0.08} />
-      </instancedMesh>
-      {HERITAGE_BANKER_LAMP_X.map((x) => (
-        <group key={x}>
-          <pointLight position={[x, 1.36, 1.2]} color="#ffd39a" intensity={0.42} distance={3.2} decay={2} />
-        </group>
-      ))}
+    <group position={[0, 0.964, 1.2]}>
+      <mesh position-y={0.032} castShadow>
+        <cylinderGeometry args={[0.163, 0.204, 0.064, 32]} />
+        <meshStandardMaterial color="#b5823d" metalness={0.52} roughness={0.3} />
+      </mesh>
+      <mesh position-y={0.206} castShadow>
+        <cylinderGeometry args={[0.028, 0.048, 0.302, 20]} />
+        <meshStandardMaterial color="#dfb15c" metalness={0.56} roughness={0.31} />
+      </mesh>
+      <InstancedBoxes color="#dfb15c" metalness={0.52} roughness={0.32} transforms={[
+        { position: [0, 0.34, 0], scale: [0.626, 0.025, 0.03] },
+        ...[-1, 1].flatMap(side => [
+          { position: [side*0.302, 0.418, 0] as [number, number, number], scale: [0.023, 0.174, 0.035] as [number, number, number] },
+          { position: [side*0.29, 0.497, 0] as [number, number, number], scale: [0.079, 0.041, 0.039] as [number, number, number] }
+        ]),
+        { position: [-0.18, 0.327, 0.061], scale: [0.006, 0.192, 0.006] },
+        { position: [-0.18, 0.23, 0.061], scale: [0.016, 0.029, 0.016] }
+      ]} />
+      <mesh position-y={0.481} rotation-z={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.135, 0.135, 0.553, 28, 1, false, -0.23, Math.PI + 0.46]} />
+        <meshPhysicalMaterial color="#0a5b41" emissive="#077350" emissiveIntensity={0.57}
+          clearcoat={0.64} clearcoatRoughness={0.16} roughness={0.29} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position-y={0.461} rotation-z={Math.PI / 2}>
+        <capsuleGeometry args={[0.049, 0.33, 4, 12]} />
+        <meshBasicMaterial color="#fff2bf" toneMapped={false} />
+      </mesh>
+      <pointLight position={[0, 0.389, 0]} color="#ffd39a" intensity={0.52} distance={3.2} decay={2} />
     </group>
   );
 }
-
 function HeritageShelfWashLights() {
   return (
     <group>
@@ -2289,19 +2160,30 @@ function HeritageFire({ reducedMotion }: { reducedMotion: boolean }) {
     fragmentShader: `
       uniform float time;
       varying vec2 flameUv;
-      float plume(float center, float height, float seed) {
-        float y = flameUv.y / height;
-        float bend = sin(y * 7.0 - time * 2.4 + seed) * 0.035 * y;
-        float width = max(0.002, (1.0 - y) * 0.17);
-        float body = 1.0 - smoothstep(width * 0.18, width, abs(flameUv.x - center - bend));
-        return body * (1.0 - smoothstep(0.76, 1.0, y)) * smoothstep(0.0, 0.1, y);
+      float hash(vec2 v) {
+        vec3 p = fract(v.xyx * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+      float curl(vec2 p) {
+        vec2 b = floor(p), f = fract(p);
+        f = f*f*(3.0 - 2.0*f);
+        return mix(mix(hash(b),hash(b+vec2(1,0)),f.x),
+                   mix(hash(b+vec2(0,1)),hash(b+vec2(1)),f.x),f.y);
       }
       void main() {
-        float heat = max(plume(0.24, 0.74 + sin(time * 1.7) * 0.07, 1.0),
-          max(plume(0.5, 0.96 + sin(time * 2.1) * 0.04, 3.0), plume(0.75, 0.8 + sin(time * 1.3) * 0.08, 5.0)));
-        vec3 color = mix(vec3(0.91, 0.12, 0.018), vec3(1.0, 0.68, 0.2), heat);
-        color = mix(color, vec3(1.0, 0.86, 0.5), heat * (1.0 - flameUv.y) * 0.55);
-        gl_FragColor = vec4(color, heat * 0.88);
+        vec2 p = flameUv;
+        vec2 flow = vec2(p.x * 6.0, p.y * 2.7 - time * 2.5);
+        float drift = (curl(flow*0.49)-0.5)*0.42*p.y;
+        flow.x += 6.0 * drift;
+        float billow = 0.61*curl(flow) + 0.27*curl(flow*2.11) + 0.12*curl(flow*4.23);
+        float height = p.y + 2.17*pow(abs(p.x-0.5+drift),1.7);
+        float heat = 1.16*billow - height + 0.084;
+        float mask = smoothstep(0.0,0.14,p.y)*(1.0-smoothstep(0.79,1.0,p.y))
+          * smoothstep(0.0,0.098,min(p.x,1.0-p.x));
+        vec3 flame = mix(vec3(0.79,0.07,0.003), vec3(1.0,0.47,0.045),smoothstep(0.0,0.26,heat));
+        flame = mix(flame,vec3(1.0,0.93,0.56),smoothstep(0.23,0.66,heat));
+        gl_FragColor = vec4(flame, mask*smoothstep(-0.073,0.145,heat));
       }`,
     transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending
@@ -2323,12 +2205,12 @@ function HeritageFire({ reducedMotion }: { reducedMotion: boolean }) {
         <meshBasicMaterial color="#9e2b0e" transparent opacity={0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
       </mesh>
       {[-0.48, 0, 0.48].map((x, index) => (
-        <mesh key={`log-${x}`} position={[x, -0.19 + index * 0.018, 0.07]} rotation-z={index === 1 ? -1.18 : index === 0 ? 1.08 : -0.92}>
-          <cylinderGeometry args={[0.095, 0.12, 1.05, 12]} />
-          <meshStandardMaterial color="#32140c" emissive="#8b2f12" emissiveIntensity={0.34} roughness={0.92} />
+        <mesh key={`log-${x}`} position={[x, index === 1 ? -0.16 : -0.28, index === 1 ? 0.063 : 0.173]} rotation-z={index === 1 ? -1.24 : index === 0 ? 1.49 : -1.4}>
+          <cylinderGeometry args={[0.093, 0.104, index === 1 ? 1.36 : 0.96, 11]} />
+          <meshStandardMaterial color="#2c160e" emissive="#913512" emissiveIntensity={0.29} roughness={0.92} />
         </mesh>
       ))}
-      <mesh position={[0, 0.29, 0.09]}>
+      <mesh position={[0, 0.29, 0.15]}>
         <planeGeometry args={[1.7, 1.3]} />
         <primitive object={flame} attach="material" />
       </mesh>
@@ -2364,16 +2246,15 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
   const [domeWidthSegments, domeHeightSegments] = RENAISSANCE_DOME.segments[quality === "lite" ? "lite" : "cinematic"];
   const oculusRadius = Math.sin(openingAngle) * radius;
   const oculusY = springY + Math.cos(openingAngle) * radius * verticalScale;
-  const ribCount = quality === "lite" ? 6 : 10;
+  const ribCount = 12;
   const ribs = useMemo(() => Array.from({ length: ribCount }, (_, index) => {
     const angle = index * Math.PI * 2 / ribCount;
     const point = (distance: number, y: number) => new THREE.Vector3(Math.sin(angle) * distance, y, Math.cos(angle) * distance);
-    return new THREE.QuadraticBezierCurve3(
-      point(radius * 0.98, springY + 0.08),
-      point(radius * 0.58, springY + 3.35),
-      point(oculusRadius * 1.02, oculusY - 0.03)
-    );
-  }), [oculusRadius, oculusY, ribCount]);
+    return new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => {
+      const theta = openingAngle + (Math.PI / 2 - openingAngle) * (i / 24);
+      return point(Math.sin(theta) * (radius - 0.055), springY + Math.cos(theta) * radius * verticalScale - 0.038);
+    }));
+  }), [openingAngle, radius, springY, verticalScale]);
 
   useEffect(() => {
     Object.entries(maps).forEach(([key, texture]) => {
@@ -2412,6 +2293,12 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
         <cylinderGeometry args={[drum.radius, drum.radius, drum.height, drum.radialSegments, 1, true]} />
         <meshStandardMaterial color="#ddc896" map={maps.map} roughness={0.86} side={THREE.DoubleSide} />
       </mesh>
+      {[drum.centerY + drum.height / 2, RENAISSANCE_SOFFIT.height].map(height => (
+        <mesh key={height} position-y={height} rotation-x={Math.PI / 2}>
+          <torusGeometry args={[RENAISSANCE_SOFFIT.openingRadius, 0.117, 8, 96]} />
+          <meshStandardMaterial color="#a77942" roughness={0.42} metalness={0.34} />
+        </mesh>
+      ))}
 
       {ribs.map((curve, index) => (
         <mesh key={index} castShadow>
@@ -2420,7 +2307,7 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
         </mesh>
       ))}
 
-      {[6.4, 8.7].map((ringRadius) => (
+      {[2.56, 6.4, 8.7, 10.37].map((ringRadius) => (
         <mesh key={ringRadius} position={[0, ringY(ringRadius), 0]} rotation-x={Math.PI / 2} castShadow>
           <torusGeometry args={[ringRadius, 0.085, 10, quality === "lite" ? 48 : 80]} />
           <meshStandardMaterial color="#a77942" roughness={0.42} metalness={0.34} />
@@ -2430,6 +2317,14 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
       <mesh position={[0, oculusY, 0]} rotation-x={Math.PI / 2} castShadow>
         <torusGeometry args={[oculusRadius, 0.14, 12, quality === "lite" ? 48 : 80]} />
         <meshStandardMaterial color="#b7894d" roughness={0.34} metalness={0.5} />
+      </mesh>
+      <InstancedBoxes color="#976c39" metalness={0.42} roughness={0.36}
+        transforms={Array.from({ length: 6 }, (_, i) => ({
+          position: [0, oculusY, 0], rotation: [0, i * Math.PI / 6, 0], scale: [oculusRadius * 2, 0.075, 0.044]
+        }))} />
+      <mesh position={[0, oculusY, 0]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.62, 0.046, 8, 48]} />
+        <meshStandardMaterial color="#c19756" roughness={0.34} metalness={0.42} />
       </mesh>
       <mesh position={[0, oculusY + 0.015, 0]} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[oculusRadius - 0.12, quality === "lite" ? 36 : 64]} />
@@ -2499,136 +2394,6 @@ function ModernParallaxBackplate({ texture, panel, quality }: {
   );
 }
 
-function FoundryServiceRuns() {
-  const pipes = useRef<THREE.InstancedMesh>(null);
-  const valves = useRef<THREE.InstancedMesh>(null);
-  const positions = [-1, 1].flatMap((side) => [-8, -1].map((z) => ({ side, z })));
-  useEffect(() => {
-    const matrix = new THREE.Matrix4();
-    const valveRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
-    positions.forEach(({ side, z }, index) => {
-      matrix.makeTranslation(side * 11.82, 3.45, z);
-      pipes.current?.setMatrixAt(index, matrix);
-      matrix.compose(new THREE.Vector3(side * 11.82, 6.45, z), valveRotation, new THREE.Vector3(1, 1, 1));
-      valves.current?.setMatrixAt(index, matrix);
-      valves.current?.setColorAt(index, new THREE.Color(z > 0 ? "#a93673" : "#187d7c"));
-    });
-    if (pipes.current) pipes.current.instanceMatrix.needsUpdate = true;
-    if (valves.current) {
-      valves.current.instanceMatrix.needsUpdate = true;
-      if (valves.current.instanceColor) valves.current.instanceColor.needsUpdate = true;
-    }
-  }, []);
-
-  return (
-    <group raycast={() => null}>
-      <instancedMesh ref={pipes} args={[undefined, undefined, positions.length]} castShadow>
-        <cylinderGeometry args={[0.09, 0.09, 6.6, 16]} />
-        <meshStandardMaterial color="#8f5838" roughness={0.52} metalness={0.68} />
-      </instancedMesh>
-      <instancedMesh ref={valves} args={[undefined, undefined, positions.length]}>
-        <torusGeometry args={[0.23, 0.035, 10, 28]} />
-        <meshStandardMaterial vertexColors roughness={0.38} metalness={0.62} />
-      </instancedMesh>
-    </group>
-  );
-}
-
-function DecoFloorInlay() {
-  const rays = useRef<THREE.InstancedMesh>(null);
-  useEffect(() => {
-    if (!rays.current) return;
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3(0, 0.014, 0);
-    const scale = new THREE.Vector3(0.045, 0.008, 15.4);
-    for (let index = 0; index < 4; index += 1) {
-      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, index * Math.PI / 4, 0));
-      matrix.compose(position, quaternion, scale);
-      rays.current.setMatrixAt(index, matrix);
-    }
-    rays.current.instanceMatrix.needsUpdate = true;
-  }, []);
-  return (
-    <group>
-      <instancedMesh ref={rays} args={[undefined, undefined, 4]} receiveShadow>
-        <boxGeometry />
-        <meshStandardMaterial color="#725d38" metalness={0.08} roughness={1} />
-      </instancedMesh>
-      {[3.15, 6.55].map((radius) => (
-        <mesh key={radius} position={[0, 0.019, 0]} rotation-x={-Math.PI / 2}>
-          <ringGeometry args={[radius - 0.035, radius + 0.035, 96]} />
-          <meshStandardMaterial color="#725d38" metalness={0.08} roughness={1} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function DecoIndexTower({ reducedMotion }: { reducedMotion: boolean }) {
-  const ribs = useRef<THREE.InstancedMesh>(null);
-  const rotating = useRef<THREE.Group>(null);
-  const beacon = useRef<THREE.Mesh>(null);
-  const light = useRef<THREE.PointLight>(null);
-  useEffect(() => {
-    if (!ribs.current) return;
-    const matrix = new THREE.Matrix4();
-    for (let index = 0; index < 8; index += 1) {
-      const angle = index * Math.PI / 4;
-      const position = new THREE.Vector3(Math.sin(angle) * 0.63, 2.3, Math.cos(angle) * 0.63);
-      const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, angle, 0));
-      matrix.compose(position, quaternion, new THREE.Vector3(0.055, 3.15, 0.075));
-      ribs.current.setMatrixAt(index, matrix);
-    }
-    ribs.current.instanceMatrix.needsUpdate = true;
-  }, []);
-  useFrame(({ clock }, delta) => {
-    if (!reducedMotion && rotating.current) rotating.current.rotation.y += delta * 0.055;
-    const pulse = reducedMotion ? 1 : 0.9 + Math.sin(clock.elapsedTime * 1.8) * 0.1;
-    if (beacon.current) beacon.current.scale.setScalar(pulse);
-    if (light.current) light.current.intensity = 0.62 + pulse * 0.16;
-  });
-
-  return (
-    <group raycast={() => null}>
-      <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.94, 1.04, 0.32, 8]} />
-        <meshStandardMaterial color="#111513" roughness={0.24} metalness={0.16} />
-      </mesh>
-      <mesh position={[0, 0.42, 0]} castShadow>
-        <cylinderGeometry args={[0.82, 0.9, 0.22, 8]} />
-        <meshStandardMaterial color="#c5a35b" roughness={0.22} metalness={0.88} />
-      </mesh>
-      <mesh position={[0, 2.3, 0]} castShadow>
-        <cylinderGeometry args={[0.58, 0.66, 3.15, 8]} />
-        <meshStandardMaterial color="#174d46" emissive="#2e8b7d" emissiveIntensity={0.32} roughness={0.2} metalness={0.18} transparent opacity={0.82} />
-      </mesh>
-      <group ref={rotating}>
-        <instancedMesh ref={ribs} args={[undefined, undefined, 8]} castShadow>
-          <boxGeometry />
-          <meshStandardMaterial color="#c5a35b" roughness={0.2} metalness={0.9} />
-        </instancedMesh>
-        <mesh position={[0, 2.3, 0]} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[0.82, 0.025, 8, 56]} />
-          <meshBasicMaterial color="#68c8b6" transparent opacity={0.58} toneMapped={false} />
-        </mesh>
-      </group>
-      <mesh position={[0, 3.92, 0]} castShadow>
-        <cylinderGeometry args={[0.76, 0.64, 0.18, 8]} />
-        <meshStandardMaterial color="#c5a35b" roughness={0.2} metalness={0.9} />
-      </mesh>
-      <mesh position={[0, 4.17, 0]} castShadow>
-        <cylinderGeometry args={[0.38, 0.62, 0.34, 8]} />
-        <meshStandardMaterial color="#111513" roughness={0.22} metalness={0.24} />
-      </mesh>
-      <mesh ref={beacon} position={[0, 4.43, 0]}>
-        <sphereGeometry args={[0.16, 16, 10]} />
-        <meshStandardMaterial color="#ffe4a2" emissive="#ffc96f" emissiveIntensity={1.1} roughness={0.24} toneMapped={false} />
-      </mesh>
-      <pointLight ref={light} position={[0, 3.15, 0]} color="#67c5b4" intensity={0.78} distance={5.2} decay={2} />
-    </group>
-  );
-}
-
 function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDefinition) {
   const name = material.name.toLowerCase();
   if (world.id === "heritage") {
@@ -2638,7 +2403,7 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
       material.roughnessMap = null;
       material.normalScale.set(0.18, 0.18);
     } else if (name.includes("oak") || name.includes("wood")) {
-      material.color.multiply(new THREE.Color("#c5a17d"));
+      material.color.multiply(new THREE.Color("#f7d8bc"));
       material.roughness = 0.76;
       material.roughnessMap = null;
       material.envMapIntensity = 0.22;
@@ -2651,8 +2416,17 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
     if (name.includes("plaster")) material.color.multiply(new THREE.Color("#c8bba2"));
     if (name.includes("lamp glow")) material.emissiveIntensity = 0.08;
   } else if (world.id === "gothic") {
+    if (name.includes("crimson runner")) {
+      material.color.set("#621c34");
+      material.roughness = 1;
+      material.envMapIntensity = 0;
+    }
+    if (name.includes("vault mouldings")) {
+      material.emissive.set("#657fac");
+      material.emissiveIntensity = 0.052;
+    }
     if (name.includes("limestone") || name.includes("marble")) {
-      material.color.multiply(new THREE.Color("#8792a4"));
+      material.color.multiply(new THREE.Color(name.includes("limestone") ? "#b1bdd1" : "#818fa3"));
       material.roughness = 0.92;
       material.roughnessMap = null;
       material.normalScale.set(0.2, 0.2);
@@ -2701,16 +2475,25 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
       material.normalScale.set(0.2, 0.2);
       material.envMapIntensity = 0.4;
     }
-    if (name.includes("brass")) material.color.set("#b99550");
+    if (name.includes("brass")) {
+      material.color.set("#d2a251");
+      material.metalness = 0.43;
+      material.roughness = 0.34;
+    }
     if (name.includes("deco glow")) material.emissiveIntensity = 0.7;
   } else if (world.id === "foundry") {
     if (name.includes("concrete")) {
-      material.color.multiply(new THREE.Color("#657277"));
+      material.color.multiply(new THREE.Color("#788084"));
       material.roughness = 0.86;
       material.roughnessMap = null;
       material.normalScale.set(0.18, 0.18);
     }
-    if (name.includes("steel")) material.color.multiply(new THREE.Color("#87959a"));
+    if (name.includes("steel")) {
+      material.color.set(name.includes("black") ? "#414f59" : "#738293");
+      material.metalness = 0.32;
+      material.metalnessMap = null;
+      material.roughness = 0.58;
+    }
     if (name.includes("copper")) material.color.multiply(new THREE.Color("#b27d61"));
     if (name.includes("cyan signal")) {
       material.color.set("#176f73");
@@ -2720,7 +2503,8 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
     if (name.includes("magenta signal") || name.includes("amber")) material.emissiveIntensity = Math.min(material.emissiveIntensity, 0.42);
   } else if (world.id === "lunar") {
     if (name.includes("sealed deck")) {
-      material.color.set("#222a31");
+      material.color.set("#455464");
+      material.metalness = 0.23;
       material.roughness = 0.82;
       material.roughnessMap = null;
       material.normalScale.set(0.15, 0.15);
@@ -2733,7 +2517,8 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
       material.envMapIntensity = 0.24;
     }
     if (name.includes("alloy")) {
-      material.color.multiply(new THREE.Color("#798993"));
+      material.color.multiply(new THREE.Color("#c6d1d9"));
+      material.metalness = 0.34;
       material.roughness = 0.6;
       material.roughnessMap = null;
       material.normalScale.set(0.12, 0.12);
@@ -2748,11 +2533,12 @@ function tuneWorldMaterial(material: THREE.MeshStandardMaterial, world: WorldDef
       material.normalScale.set(0.14, 0.14);
       material.envMapIntensity = 0.4;
     }
-    if (name.includes("warm composite")) material.color.set("#3a4b59");
-    if (name.includes("deep hull")) material.color.set("#111a26");
+    if (name.includes("warm composite")) material.color.set("#546673");
+    if (name.includes("deep hull")) material.color.set("#283a4a");
     if (name.includes("alloy")) {
-      material.color.multiply(new THREE.Color("#8298a6"));
-      material.roughness = 0.6;
+      material.color.multiply(new THREE.Color("#bdcfda"));
+      material.metalness = 0.4;
+      material.roughness = 0.54;
       material.roughnessMap = null;
       material.normalScale.set(0.12, 0.12);
       material.envMapIntensity = 0.3;

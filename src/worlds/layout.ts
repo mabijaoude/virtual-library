@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { Book, ShelfPlacement } from "../types";
-import type { BayAnchor, WorldDefinition } from "./types";
+import type { WorldDefinition } from "./types";
+import { getBayAnchor } from "./bays";
+import { insideShelf, shelfBlocksView, shelfCollider, WALK_RADIUS } from "./shelfCollision";
+import { GOTHIC_FIXTURES } from "./gothicPlan";
 
 export type ResolvedBookTransform = {
   position: THREE.Vector3;
@@ -16,20 +19,10 @@ export const SHELF_TOP_CLEARANCE = 0.18;
 export const SCROLL_CELL_BASE_Y = 0.78;
 export const SCROLL_CELL_SPACING = 1.02;
 
+export { getBayAnchor, getShelfKitDimensions } from "./bays";
+
 export function getShelfTop(_world: WorldDefinition) {
   return SHELF_BOARD_BASE_Y + SHELF_ROW_SPACING * 5 + SHELF_TOP_CLEARANCE;
-}
-
-export function getBayAnchor(world: WorldDefinition, bay: number): BayAnchor {
-  const authored = world.bays[bay];
-  if (authored) return authored;
-  const overflow = bay - world.bays.length;
-  const { origin, direction, spacing, rotationY } = world.expansion;
-  return {
-    position: [origin[0] + direction[0] * spacing * overflow, origin[1], origin[2] + direction[2] * spacing * overflow],
-    rotationY,
-    width: 4
-  };
 }
 
 export function resolveBookTransform(placement: ShelfPlacement, world: WorldDefinition): ResolvedBookTransform {
@@ -52,25 +45,53 @@ export function resolveBookTransform(placement: ShelfPlacement, world: WorldDefi
   };
 }
 
+const gothicSightlines = GOTHIC_FIXTURES.map(({ x, z, radius, height }) => {
+  const extent = radius + 0.055;
+  return new THREE.Box3(new THREE.Vector3(x - extent, 0, z - extent), new THREE.Vector3(x + extent, height, z + extent));
+});
+
+const casesByRoom = new WeakMap<WorldDefinition, ReturnType<typeof shelfCollider>[]>();
+
+function clearShelfView(world: WorldDefinition, bay: number, target: THREE.Vector3, front: THREE.Vector3, distance: number) {
+  let cases = casesByRoom.get(world);
+  if (!cases) {
+    cases = world.bays.map((_, index) => shelfCollider(world, index));
+    casesByRoom.set(world, cases);
+  }
+  const tangent = new THREE.Vector3(front.z, 0, -front.x);
+  const candidate = new THREE.Vector3(), ray = new THREE.Ray(), hit = new THREE.Vector3();
+  // Prefer a square view. At inside corners a neighbouring case can obscure
+  // the end book even when the camera itself clears the woodwork.
+  for (let step = 0; step <= 16; step++) {
+    for (const sign of step ? [-1, 1] : [1]) {
+      candidate.copy(target).addScaledVector(front, distance).addScaledVector(tangent, step * sign * 0.1);
+      const { x, z } = candidate;
+      if (x < world.bounds.minX + WALK_RADIUS || x > world.bounds.maxX - WALK_RADIUS ||
+          z < world.bounds.minZ + WALK_RADIUS || z > world.bounds.maxZ - WALK_RADIUS) continue;
+      if (world.obstacles.some(o => x > o.minX - WALK_RADIUS && x < o.maxX + WALK_RADIUS &&
+          z > o.minZ - WALK_RADIUS && z < o.maxZ + WALK_RADIUS)) continue;
+      if (cases.some((c, index) => index !== bay && (insideShelf(candidate, c) || shelfBlocksView(candidate, target, c)))) continue;
+      if (world.id !== "gothic") return candidate;
+      ray.origin.copy(candidate);
+      ray.direction.subVectors(target, candidate).normalize();
+      const distanceSq = candidate.distanceToSquared(target);
+      if (!gothicSightlines.some(box => ray.intersectBox(box, hit) && hit.distanceToSquared(candidate) < distanceSq)) {
+        return candidate;
+      }
+    }
+  }
+  return target.clone().addScaledVector(front, 1.4);
+}
+
 export function focusPoseForBook(book: Book, world: WorldDefinition) {
   const transform = resolveBookTransform(book.placement, world);
   const target = transform.position.clone().add(new THREE.Vector3(0, 0.03, 0));
   const baseDistance = world.displayArtifact === "scroll"
     ? 2.15
     : THREE.MathUtils.clamp(2.05 + book.placement.height * 0.34, 2.28, 2.52);
-  // Gothic bays sit between clustered stone piers. The standard inspection
-  // distance placed the camera inside the nearest pier even though the book
-  // transform itself was correct.
-  const architectureClearance = world.id === "gothic" ? 0.35 : world.id === "foundry" ? 0.28 : 0;
-  const distance = baseDistance + architectureClearance;
-  const position = target.clone().addScaledVector(transform.front, distance);
-  if (world.id === "gothic") {
-    const tangent = new THREE.Vector3(transform.front.z, 0, -transform.front.x);
-    const candidateA = position.clone().addScaledVector(tangent, 1.35);
-    const candidateB = position.clone().addScaledVector(tangent, -1.35);
-    const distanceToCenter = (candidate: THREE.Vector3) => candidate.x * candidate.x + candidate.z * candidate.z;
-    position.copy(distanceToCenter(candidateA) < distanceToCenter(candidateB) ? candidateA : candidateB);
-  }
+  const architectureClearance = world.id === "foundry" ? 0.28 : 0;
+  const distance = world.id === "gothic" ? 2.84 : baseDistance + architectureClearance;
+  const position = clearShelfView(world, book.placement.bay, target, transform.front, distance);
 
   // Guided shelf views are inspection poses, so the camera rises to the row
   // instead of looking up from walking height. This keeps every spine square.

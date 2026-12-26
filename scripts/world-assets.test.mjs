@@ -10,6 +10,16 @@ const manifest = JSON.parse(readFileSync(path.join(assetRoot, "asset-manifest.js
 const bundleManifest = JSON.parse(readFileSync(path.join(assetRoot, "world-assets.json"), "utf8"));
 const materialManifest = JSON.parse(readFileSync(path.join(assetRoot, "assets", "materials", "manifest.json"), "utf8"));
 
+function physicalNames(json) {
+  return (json.nodes || []).flatMap(node => {
+    const attributes = node.extensions?.EXT_mesh_gpu_instancing?.attributes;
+    if (!attributes) return [node.name || ""];
+    const counts = Object.values(attributes).map(index => json.accessors[index].count);
+    expect(new Set(counts).size, node.name).toBe(1);
+    return Array(counts[0]).fill(node.name || "");
+  });
+}
+
 describe("world assets", () => {
   it("bundles one compact, nonblank scene preview for every world", async () => {
     expect(manifest.assets.map((asset) => asset.world)).toEqual(["heritage", "gothic", "modern", "renaissance", "deco", "foundry", "lunar", "arkship", "alexandria"]);
@@ -102,7 +112,7 @@ describe("world assets", () => {
     const liteNodeNames = (world) => {
       const bundle = bundleManifest.worlds[world].fallback;
       const json = parseGlbJson(readFileSync(path.join(root, "public", bundle.model)));
-      return (json.nodes || []).map((node) => node.name || "");
+      return physicalNames(json);
     };
 
     const heritageNames = liteNodeNames("heritage");
@@ -141,7 +151,7 @@ describe("world assets", () => {
 
     const bundle = bundleManifest.worlds.deco.complete;
     const json = parseGlbJson(readFileSync(path.join(root, "public", bundle.model)));
-    const names = (json.nodes || []).map((node) => node.name || "");
+    const names = physicalNames(json);
     expect(names.filter((name) => name.startsWith("Brass wall reveal "))).toHaveLength(0);
     // Identical diffusers may share an unnamed GPU-instanced node. Match the
     // surviving named fixtures' geometry/material, then count actual instances.
@@ -184,7 +194,7 @@ describe("world assets", () => {
 
     const renaissanceBundle = bundleManifest.worlds.renaissance.fallback;
     const renaissanceJson = parseGlbJson(readFileSync(path.join(root, "public", renaissanceBundle.model)));
-    const names = (renaissanceJson.nodes || []).map((node) => node.name || "");
+    const names = physicalNames(renaissanceJson);
     expect(names.filter((name) => name.startsWith("Cloister arch "))).toHaveLength(10);
     expect(names.some((name) => name.startsWith("Cloister arch ") && name.endsWith(" -7.0"))).toBe(false);
     expect(names.filter((name) => name.startsWith("Arcade entablature "))).toHaveLength(2);
@@ -264,7 +274,7 @@ describe("world assets", () => {
     const gothicFallbackJson = parseGlbJson(
       readFileSync(path.join(root, "public", gothicFallback.model)),
     );
-    const gothicFallbackNames = (gothicFallbackJson.nodes || []).map((node) => node.name || "");
+    const gothicFallbackNames = physicalNames(gothicFallbackJson);
     expect(gothicFallbackNames.filter((name) => name.startsWith("Iron candle standard "))).toHaveLength(6);
     expect(gothicFallbackNames.filter((name) => name.startsWith("Iron candle foot "))).toHaveLength(6);
     expect(gothicFallbackNames.filter((name) => name.startsWith("Iron candle bobeche "))).toHaveLength(6);

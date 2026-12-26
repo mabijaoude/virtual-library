@@ -1,4 +1,5 @@
 import { FOUNDRY_RELAY_OBSTACLES } from "./foundryRelayDesign";
+import { GOTHIC_OBSTACLES } from "./gothicPlan";
 import type { WorldAssetBundle, WorldDefinition, WorldId } from "./types";
 import { ALEXANDRIA_ENTRANCE_DESIGN } from "./alexandriaEntrance";
 import { RENAISSANCE_BAYS, RENAISSANCE_COLUMN_Z } from "./renaissanceArchitecture";
@@ -57,11 +58,12 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     exterior: staticExterior,
     motion: standardMotion,
     lighting: { exposure: 0.98, ambient: 0.78, hemisphere: 0.38, key: 0.32, practical: 0.64, environment: 0.52 },
-    spawn: { position: [-3.5, 1.82, 6.5], yaw: -0.26, pitch: 0.015 },
+    spawn: { position: [-3.5, 1.82, 6.5], yaw: -0.314, portraitYaw: -0.243, pitch: 0.078 },
     bounds: { minX: -9.2, maxX: 9.2, minZ: -10.2, maxZ: 10.2 },
     obstacles: [
       { minX: -1.4, maxX: 1.4, minZ: 0.3, maxZ: 2.15 },
-      { minX: -2.3, maxX: 2.3, minZ: -8.9, maxZ: -7.2 },
+      { minX: -2.42, maxX: 2.42, minZ: -10.54, maxZ: -8.55 },
+      ...[-1, 1].map(side => ({ minX: side * 1.8 - 0.77, maxX: side * 1.8 + 0.77, minZ: 1.82, maxZ: 3.08 })),
       { minX: -8.9, maxX: -7.6, minZ: -1.4, maxZ: 1.4 }
     ],
     boundary: { placements: [{ position: [0, 0, 10.55], rotationY: Math.PI }], span: 19.2, width: 4.0, height: 4.5, depth: 7.4, style: "georgian", barrierKind: "doors" },
@@ -91,12 +93,13 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 110,
     exterior: staticExterior,
     motion: standardMotion,
-    lighting: { exposure: 0.86, ambient: 0.66, hemisphere: 0.32, key: 0.36, practical: 0.4, environment: 0 },
-    spawn: { position: [-1.8, 1.82, 9.2], yaw: -0.15, pitch: 0.06 },
+    lighting: { exposure: 0.94, ambient: 0.79, hemisphere: 0.42, key: 0.36, practical: 0.48, environment: 0 },
+    spawn: { position: [-1.8, 1.82, 9.2], yaw: -0.128, portraitYaw: -0.094, pitch: 0.145 },
     bounds: { minX: -8.4, maxX: 8.4, minZ: -13.1, maxZ: 13.1 },
     obstacles: [
       { minX: -7.7, maxX: -6.7, minZ: -10.2, maxZ: 10.2 },
-      { minX: 6.7, maxX: 7.7, minZ: -10.2, maxZ: 10.2 }
+      { minX: 6.7, maxX: 7.7, minZ: -10.2, maxZ: 10.2 },
+      ...GOTHIC_OBSTACLES
     ],
     boundary: { placements: [{ position: [0, 0, 13.3], rotationY: Math.PI }], span: 16.4, width: 4.0, height: 5.2, depth: 8.6, style: "gothic", barrierKind: "doors" },
     bays: [
@@ -107,7 +110,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     expansion: { origin: [-7.45, 0, 11.5], direction: [0, 0, 1], spacing: 4.7, rotationY: Math.PI / 2 },
     scene: {
       background: "#05080d", fog: "#0c1320", fogNear: 17, fogFar: 46, exposure: 1.24,
-      ambient: "#7f96bd", ambientIntensity: 0.6, key: "#a9cfff", keyPosition: [0, 10.5, -16], keyIntensity: 3.8,
+      ambient: "#9aafd2", ambientIntensity: 0.73, key: "#a9cfff", keyPosition: [0, 10.5, -16], keyIntensity: 3.8,
       practical: "#ff9d52", practicalIntensity: 3.05, floor: "#15171c", wall: "#3a3c43", shelf: "#211719",
       shelfDark: "#08090c", shelfBack: "#3a292a", trim: "#5c4342", metal: "#7c8794", paper: "#cfc4aa", accent: "#c04d67",
       secondary: "#91add7", bookPalette: ["#281217", "#451824", "#17263b", "#202a2b", "#39291d", "#1a131a"], bloom: 0.2, vignette: 0.32,
@@ -129,14 +132,18 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 110,
     exterior: staticExterior,
     motion: standardMotion,
-    lighting: { exposure: 0.78, ambient: 0.58, hemisphere: 0.3, key: 0.42, practical: 0.16, environment: 0.32 },
-    spawn: { position: [-4.1, 1.82, 8.0], yaw: -0.46, pitch: 0.035 },
+    lighting: { exposure: 0.96, ambient: 0.72, hemisphere: 0.48, key: 0.5, practical: 0.24, environment: 0.34 },
+    spawn: { position: [-3.57, 1.82, 7.78], yaw: -0.411, pitch: 0.161 },
     bounds: { minX: -12.5, maxX: 12.5, minZ: -9.3, maxZ: 9.3 },
     obstacles: [
-      { minX: -2.8, maxX: 2.8, minZ: -1.9, maxZ: 1.9 },
+      { minX: -2.625, maxX: 2.625, minZ: -2.625, maxZ: 2.625 },
       { minX: -11.35, maxX: -9.85, minZ: -9.0, maxZ: 9.0 },
       { minX: 9.85, maxX: 11.35, minZ: -9.0, maxZ: 9.0 },
-      { minX: 4.15, maxX: 9.05, minZ: 8.1, maxZ: 9.35 }
+      { minX: 4.15, maxX: 9.05, minZ: 8.1, maxZ: 9.35 },
+      ...[-1, 1].flatMap(side => [
+        { minX: side*5.2 - 1.675, maxX: side*5.2 + 1.675, minZ: 2.37, maxZ: 3.23 },
+        { minX: side*6.2 - 0.48, maxX: side*6.2 + 0.48, minZ: side*5.7 - 0.48, maxZ: side*5.7 + 0.48 }
+      ])
     ],
     boundary: {
       placements: [
@@ -159,9 +166,9 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     expansion: { origin: [0, 0, 8.5], direction: [1, 0, 0], spacing: 4.8, rotationY: Math.PI },
     scene: {
       background: "#c8cecf", fog: "#d8dddd", fogNear: 20, fogFar: 50, exposure: 0.84,
-      ambient: "#eaf5ff", ambientIntensity: 0.76, key: "#ffffff", keyPosition: [-8, 14, 5], keyIntensity: 3.55,
+      ambient: "#fff6e8", ambientIntensity: 0.82, key: "#fff6e7", keyPosition: [-8, 14, -5], keyIntensity: 3.55,
       practical: "#d4efff", practicalIntensity: 1.1, floor: "#c6baa4", wall: "#e0e1dc", shelf: "#baa98d",
-      shelfDark: "#2c3840", shelfBack: "#617078", trim: "#eee8dc", metal: "#26343e", paper: "#f2f0e8", accent: "#2f73ab",
+      shelfDark: "#344452", shelfBack: "#a3aea9", trim: "#eee8dc", metal: "#586975", paper: "#f2f0e8", accent: "#2f73ab",
       secondary: "#b54f42", bookPalette: ["#293e4b", "#59665e", "#8b4a40", "#6f5d3c", "#405976", "#6d4555"], bloom: 0.08, vignette: 0.12,
       grade: { hue: -0.01, saturation: -0.06, contrast: 0.04, brightness: 0.035 }
     },
@@ -181,8 +188,8 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 110,
     exterior: staticExterior,
     motion: standardMotion,
-    lighting: { exposure: 0.76, ambient: 0.58, hemisphere: 0.3, key: 0.34, practical: 0.2, environment: 0.34 },
-    spawn: { position: [0, 1.82, 8.8], yaw: 0, pitch: -0.035 },
+    lighting: { exposure: 0.84, ambient: 0.62, hemisphere: 0.34, key: 0.42, practical: 0.2, environment: 0.36 },
+    spawn: { position: [0, 1.82, 8.8], yaw: 0, pitch: 0.084 },
     bounds: { minX: -10.8, maxX: 10.8, minZ: -10.8, maxZ: 10.8 },
     obstacles: [
       { minX: -2.3, maxX: 2.3, minZ: -2.3, maxZ: 2.3 },
@@ -216,8 +223,8 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 110,
     exterior: staticExterior,
     motion: standardMotion,
-    lighting: { exposure: 0.86, ambient: 0.68, hemisphere: 0.36, key: 0.3, practical: 0.46, environment: 0.44 },
-    spawn: { position: [-0.7, 1.82, 5.8], yaw: -0.055, pitch: -0.035 },
+    lighting: { exposure: 0.95, ambient: 0.77, hemisphere: 0.45, key: 0.43, practical: 0.55, environment: 0.51 },
+    spawn: { position: [-0.7, 1.82, 7.6], yaw: -0.092, pitch: 0.134 },
     bounds: { minX: -9.6, maxX: 9.6, minZ: -9.6, maxZ: 9.6 },
     walkablePolygon: [
       { x: -3.82, z: -9.18 }, { x: 3.82, z: -9.18 },
@@ -227,7 +234,11 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     ],
     obstacles: [
       { minX: -1.05, maxX: 1.05, minZ: -1.05, maxZ: 1.05 },
-      { minX: -1.9, maxX: 1.9, minZ: 8.84, maxZ: 9.6 }
+        { minX: -1.9, maxX: 1.9, minZ: 8.84, maxZ: 9.6 },
+        ...[-1, 1].flatMap(side => [
+          { minX: side * 2.65 - 0.806, maxX: side * 2.65 + 0.806, minZ: -3.456, maxZ: -1.844 },
+          { minX: side * 3.85 - 0.46, maxX: side * 3.85 + 0.46, minZ: -2.11, maxZ: -1.19 }
+        ])
     ],
     boundary: { placements: [{ position: [0, 0, 9.12], rotationY: Math.PI }], span: 7.0, width: 3.2, height: 4.4, depth: 6.6, style: "deco", barrierKind: "doors" },
     bays: [
@@ -262,8 +273,8 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 110,
     exterior: staticExterior,
     motion: standardMotion,
-    lighting: { exposure: 0.8, ambient: 0.76, hemisphere: 0.28, key: 0.48, practical: 0.36, environment: 0.58 },
-    spawn: { position: [-5.8, 1.82, 5.6], yaw: -1.18, pitch: -0.035 },
+    lighting: { exposure: 0.94, ambient: 0.81, hemisphere: 0.44, key: 0.62, practical: 0.46, environment: 0.53 },
+    spawn: { position: [-4.14, 1.82, 8.31], yaw: -0.678, pitch: 0.096 },
     bounds: { minX: -12.1, maxX: 12.1, minZ: -10.1, maxZ: 10.1 },
     obstacles: [
       { minX: -2.25, maxX: 2.25, minZ: 2.65, maxZ: 4.1 },
@@ -281,7 +292,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     expansion: { origin: [-11.15, 0, 9.1], direction: [0, 0, 1], spacing: 4.7, rotationY: Math.PI / 2 },
     scene: {
       background: "#020608", fog: "#071218", fogNear: 20, fogFar: 52, exposure: 1.12,
-      ambient: "#80c8cf", ambientIntensity: 0.43, key: "#89fff5", keyPosition: [-7, 12, 6], keyIntensity: 3.8,
+      ambient: "#b5cad9", ambientIntensity: 0.61, key: "#b2d5e9", keyPosition: [-7, 12, 6], keyIntensity: 3.8,
       practical: "#ffad4d", practicalIntensity: 3.2, floor: "#11191d", wall: "#1a252b", shelf: "#18252b",
       shelfDark: "#05090c", shelfBack: "#2b3e45", trim: "#734825", metal: "#c4873b", paper: "#d6ddd4", accent: "#19d9d1",
       secondary: "#e64e9c", bookPalette: ["#17232a", "#3a221b", "#183a3d", "#40223a", "#3c351e", "#162b40"], bloom: 0.42, vignette: 0.3,
@@ -303,15 +314,17 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     cameraFar: 1600,
     exterior: { kind: "lunar", earthAngularDiameter: 2, starSeed: 19721211 },
     motion: { ...standardMotion, walkSpeed: 3, sprintSpeed: 4.6, acceleration: 9, jumpVelocity: 1.35, gravity: 1.62, airControl: 0.48 },
-    lighting: { exposure: 0.74, ambient: 0.48, hemisphere: 0.2, key: 0.46, practical: 0.34, environment: 0.38 },
-    spawn: { position: [3.2, 1.82, 7.8], yaw: 0.12, pitch: 0.035 },
+    lighting: { exposure: 0.88, ambient: 0.65, hemisphere: 0.34, key: 0.4, practical: 0.58, environment: 0.32 },
+    spawn: { position: [3.2, 1.82, 7.8], yaw: 0.225, portraitYaw: -0.095, pitch: 0.063 },
     bounds: { minX: -10.55, maxX: 10.55, minZ: -10.1, maxZ: 10.0 },
     obstacles: [
       { minX: -1.8, maxX: 1.8, minZ: -0.8, maxZ: 1.2 },
       // The sealed habitat door includes projecting pressure latches.
       { minX: 1.82, maxX: 6.18, minZ: 9.49, maxZ: 10.45 },
       { minX: -6.4, maxX: -4.0, minZ: -8.45, maxZ: -7.15 },
-      { minX: 4.0, maxX: 6.4, minZ: -8.45, maxZ: -7.15 }
+      { minX: 4.0, maxX: 6.4, minZ: -8.45, maxZ: -7.15 },
+      { minX: -2.49, maxX: -1.11, minZ: 1.23, maxZ: 2.4 },
+      { minX: 1.11, maxX: 2.49, minZ: 1.23, maxZ: 2.4 }
     ],
     boundary: { placements: [{ position: [4.0, 0, 10.18], rotationY: Math.PI }], span: 20.8, width: 3.5, height: 4.4, depth: 7.5, style: "lunar", barrierKind: "doors" },
     bays: [
@@ -345,12 +358,15 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     exterior: { kind: "deep-space", starSeed: 24112079, voyageSeconds: 480 },
     motion: standardMotion,
     lighting: { exposure: 0.98, ambient: 0.9, hemisphere: 0.3, key: 0.42, practical: 0.58, environment: 0.5 },
-    spawn: { position: [4.3, 1.82, 8.2], yaw: -1.1, portraitYaw: -1.48, pitch: 0.025 },
+    spawn: { position: [3.6, 1.82, 8.5], yaw: -1.045, portraitYaw: -1.53, pitch: 0.072 },
     bounds: { minX: -10.55, maxX: 10.55, minZ: -13.72, maxZ: 13.72 },
     obstacles: [
       { minX: -2.55, maxX: 2.55, minZ: -6.05, maxZ: -4.35 },
       { minX: -2.55, maxX: 2.55, minZ: 3.55, maxZ: 5.25 },
-      { minX: 7.0, maxX: 8.5, minZ: -0.8, maxZ: 0.8 }
+      { minX: 7.0, maxX: 8.5, minZ: -1.04, maxZ: 1.04 },
+      { minX: 6.42, maxX: 7.88, minZ: -5.24, maxZ: -3.76 },
+      { minX: 6.42, maxX: 7.88, minZ: 3.76, maxZ: 5.24 },
+      { minX: -4.36, maxX: 4.36, minZ: -13.72, maxZ: -12.41 }
     ],
     boundary: { placements: [{ position: [4.25, 0, 13.95], rotationY: Math.PI }], span: 21.0, width: 5.2, height: 4.65, depth: 9.2, style: "starship", barrierKind: "doors" },
     bays: [
@@ -388,9 +404,18 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     displayArtifact: "scroll",
     motion: { ...standardMotion, walkSpeed: 3.1, sprintSpeed: 5.0 },
     lighting: { exposure: 0.88, ambient: 0.7, hemisphere: 0.34, key: 0.46, practical: 0.24, environment: 0.46 },
-    spawn: { position: [2.7, 1.82, 8.5], yaw: 0.08, portraitYaw: 0.3, pitch: -0.025 },
+    spawn: { position: [2.7, 1.82, 8.5], yaw: 0.169, portraitYaw: 0.3, pitch: 0.075 },
     bounds: { minX: -11.25, maxX: 11.25, minZ: -10.65, maxZ: 10.85 },
-    obstacles: [{ minX: -1.28, maxX: 1.28, minZ: -1.28, maxZ: 1.28 }, { minX: -3.05, maxX: 3.05, minZ: 10.15, maxZ: 11.13 }],
+    obstacles: [
+      { minX: -1.28, maxX: 1.28, minZ: -1.28, maxZ: 1.28 },
+      { minX: -3.05, maxX: 3.05, minZ: 10.15, maxZ: 11.13 },
+      ...[-1, 1].flatMap(side => [
+        { minX: side * 3.75 - 1.28, maxX: side * 3.75 + 1.28, minZ: -7.51, maxZ: -6.49 },
+        { minX: side * 4.5 - 0.42, maxX: side * 4.5 + 0.42, minZ: -6.32, maxZ: -5.48 },
+        { minX: side * 5.9 - 0.46, maxX: side * 5.9 + 0.46, minZ: -6.26, maxZ: -5.34 }
+      ]),
+      ...[-6.8, -3.4, 0, 3.4, 6.8].map(x => ({ minX: x - 0.46, maxX: x + 0.46, minZ: -10.81, maxZ: -9.89 }))
+    ],
     boundary: { placements: [{ position: [ALEXANDRIA_ENTRANCE_DESIGN.centerX, 0, 11.08], rotationY: Math.PI }], span: 22.2, width: 4.2, height: 4.8, depth: 8.8, style: "alexandrian", barrierKind: "doors" },
     bays: [
       ...sideWall(-10.55, [-7.6, -2.4, 2.8, 8.0], Math.PI / 2, 4.15),
@@ -400,7 +425,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     expansion: { origin: [-10.55, 0, 12.1], direction: [0, 0, 1], spacing: 4.7, rotationY: Math.PI / 2 },
     scene: {
       background: "#789bb0", fog: "#9ca99f", fogNear: 34, fogFar: 118, exposure: 0.82,
-      ambient: "#f4dfb2", ambientIntensity: 0.82, key: "#fff0c4", keyPosition: [-8, 14, 2], keyIntensity: 2.15,
+      ambient: "#f4dfb2", ambientIntensity: 0.82, key: "#fff0c4", keyPosition: [-5.7, 14, -15], keyIntensity: 2.15,
       practical: "#efb66b", practicalIntensity: 1.7, floor: "#b2835d", wall: "#d5c69e", shelf: "#815136",
       shelfDark: "#3b281e", trim: "#255f86", metal: "#b5904d", paper: "#dec58a", accent: "#225d84",
       secondary: "#a95238", bookPalette: ["#d6bd7d", "#c6a765", "#e1cb92", "#bda268", "#dcc486", "#c7ad74"], bloom: 0.1, vignette: 0.16,

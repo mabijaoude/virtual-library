@@ -6,6 +6,7 @@ import { AssetWorld, buildBoundaryParts } from "./AssetWorld";
 import { ModernDaylightIndex } from "./ModernDaylightIndex";
 import { CampusCyclorama, ModernMuseumExterior } from "./ModernExterior";
 import { getWorld } from "./registry";
+import { readModel } from "./test/decodedModel";
 import { mountTestScene, sceneMeshes, sceneParts, type SceneTestHooks } from "./sceneTestUtils";
 
 const hooks = vi.hoisted(() => ({
@@ -197,7 +198,7 @@ describe.each(["lite", "cinematic"] as const)("%s Modern glazing ownership", (qu
       || mesh.material.transmission === 0)).toBe(true);
   });
 
-  it("retires the shipped bridge, duplicate wall and old glowing ring while retaining desk and roof structure", () => {
+  it("retires the shipped bridge, duplicate wall and old glowing ring while retaining desk and roof structure", async () => {
     const bytes = readFileSync(`public/worlds/assets/models/modern-${quality}.glb`);
     const model = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as {
       nodes: Array<{ name?: string; mesh?: number; extras?: Record<string, unknown> }>;
@@ -227,7 +228,20 @@ describe.each(["lite", "cinematic"] as const)("%s Modern glazing ownership", (qu
     expect(retired.length).toBeGreaterThanOrEqual(3);
     for (const node of retired) expect(rendered.getObjectByName(node.name!)?.visible, node.name).toBe(false);
     const retained = model.nodes.filter((node) => /^(Central index desk|Skylight mullion|Skylight transom)/.test(node.name ?? ""));
-    expect(retained.length).toBeGreaterThan(5);
+    const { surfaces } = await readModel("modern", quality);
+    expect(surfaces(name => name === "Central index desk")).toHaveLength(1);
+    // Count the physical grid, including any GPU-instanced bars.
+    for (const prefix of ["Skylight mullion", "Skylight transom"]) {
+      const grid = surfaces(name => name.startsWith(prefix));
+      expect(grid, prefix).toHaveLength(5);
+      const centers = grid.map(points => new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3()));
+      const axis = prefix.includes("mullion") ? "x" : "z";
+      const spacing = axis === "x" ? 5.25 : 4;
+      centers.sort((a,b) => a[axis] - b[axis]).forEach((center,i) => {
+        expect(center[axis]).toBeCloseTo((i-2) * spacing, 2);
+        expect(center.y).toBeCloseTo(8.15, 2);
+      });
+    }
     for (const node of retained) expect(rendered.getObjectByName(node.name!)?.visible, node.name).toBe(true);
   });
 });

@@ -2,18 +2,22 @@ import { RoundedBox, Text, useTexture } from "@react-three/drei";
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Shelf } from "../types";
-import { getBayAnchor, getShelfTop, SCROLL_CELL_BASE_Y, SCROLL_CELL_SPACING, SHELF_BOARD_BASE_Y, SHELF_ROW_SPACING } from "./layout";
+import { getBayAnchor, getShelfKitDimensions, getShelfTop, SCROLL_CELL_BASE_Y, SCROLL_CELL_SPACING, SHELF_BOARD_BASE_Y, SHELF_ROW_SPACING } from "./layout";
 import { SCROLL_BAY_DESIGN } from "./scrollBay";
+import { reserveFittings } from "./reserve";
+import { caseShading } from "./caseShading";
 import type { ResolvedQuality, WorldDefinition } from "./types";
 
 type BoxTransform = {
+  color?: string;
   position: [number, number, number];
   scale: [number, number, number];
   rotation?: [number, number, number];
 };
 
-export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1 }: {
+export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1, aoMap }: {
   transforms: BoxTransform[];
+  aoMap?: THREE.Texture;
   color: string;
   roughness?: number;
   metalness?: number;
@@ -33,15 +37,19 @@ export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness =
     const quaternion = new THREE.Quaternion();
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3();
+    const tint = new THREE.Color();
+    const colored = transforms.some((part) => part.color !== undefined);
     transforms.forEach((transform, index) => {
       position.fromArray(transform.position);
       scale.fromArray(transform.scale);
       quaternion.setFromEuler(new THREE.Euler(...(transform.rotation || [0, 0, 0])));
       matrix.compose(position, quaternion, scale);
       ref.current?.setMatrixAt(index, matrix);
+      if (colored) ref.current?.setColorAt(index, tint.set(transform.color ?? "#ffffff"));
     });
     if (ref.current) {
       ref.current.instanceMatrix.needsUpdate = true;
+      if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
       ref.current.computeBoundingBox();
       ref.current.computeBoundingSphere();
     }
@@ -50,7 +58,7 @@ export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness =
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, transforms.length]} castShadow={castShadow} receiveShadow={receiveShadow}>
       <boxGeometry />
-      <meshStandardMaterial color={color} map={map} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
+      <meshStandardMaterial color={color} map={map} aoMap={aoMap} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
     </instancedMesh>
   );
 }
@@ -232,13 +240,17 @@ function TexturedShelfBays(props: ShelfBaysProps) {
 }
 
 function ShelfBayList({ shelves, world, quality, shelfMaps }: ShelfBaysProps & { shelfMaps?: ShelfMaps }) {
+  const reserve = useMemo(() => reserveFittings(world, shelves), [world, shelves]);
+  const shading = useMemo(() => caseShading(world), [world]);
+  useEffect(() => () => Object.values(shading).forEach(texture => texture.dispose()), [shading]);
   return (
     <group>
+      <InstancedBoxes transforms={reserve} aoMap={shading.drawers} color="#ffffff" roughness={0.69} metalness={0.12} castShadow={false} />
       {shelves.map((shelf) => {
         const anchor = getBayAnchor(world, shelf.bayIndex || 0);
         return (
           <group key={shelf.id} position={anchor.position} rotation-y={anchor.rotationY}>
-            <ShelfBay shelf={shelf} width={anchor.width} world={world} detailed={Boolean(shelf.occupiedRows?.length)} shelfMaps={shelfMaps} castShadow={quality === "cinematic"} />
+            <ShelfBay shelf={shelf} width={anchor.width} world={world} shading={shading} detailed={Boolean(shelf.occupiedRows?.length)} shelfMaps={shelfMaps} castShadow={quality === "cinematic"} />
           </group>
         );
       })}
@@ -261,7 +273,7 @@ type ShelfMaps = {
 type ShelfMaterialFamily = "wood" | "concrete" | "metal";
 
 function usesSatinShelfFinish(worldId: WorldDefinition["id"]) {
-  return worldId === "heritage" || worldId === "lunar" || worldId === "arkship";
+  return worldId === "heritage" || worldId === "lunar" || worldId === "arkship" || worldId === "foundry" || worldId === "modern";
 }
 
 function shelfMaterialUrls(world: WorldDefinition) {
@@ -284,16 +296,9 @@ export function usesPersistentShelfBackPanel(worldId: WorldDefinition["id"]) {
   return worldId !== "alexandria" && !usesOccupiedShelfBackPanel(worldId);
 }
 
-export function getShelfKitDimensions(world: WorldDefinition, width: number) {
-  const highTech = world.id === "modern" || world.id === "foundry" || world.id === "lunar" || world.id === "arkship";
-  const shelfDepth = world.id === "modern" ? 0.66 : world.id === "lunar" ? 0.7 : world.id === "foundry" || world.id === "arkship" ? 0.76 : 0.82;
-  const uprightWidth = highTech ? 0.14 : 0.2;
-  const uprightCenter = width / 2 + 0.14;
-  const boardWidth = 2 * (uprightCenter - uprightWidth / 2) + 0.012;
-  return { highTech, shelfDepth, uprightWidth, uprightCenter, boardWidth, trimWidth: boardWidth - 0.035 };
-}
+export { getShelfKitDimensions } from "./layout";
 
-const ShelfBay = memo(function ShelfBay({ shelf, width, world, detailed, shelfMaps, castShadow }: { shelf: Shelf; width: number; world: WorldDefinition; detailed: boolean; shelfMaps?: ShelfMaps; castShadow: boolean }) {
+const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed, shelfMaps, castShadow }: { shelf: Shelf; width: number; world: WorldDefinition; shading: ReturnType<typeof caseShading>; detailed: boolean; shelfMaps?: ShelfMaps; castShadow: boolean }) {
   const top = getShelfTop(world);
   const boards = [...Array.from({ length: 5 }, (_, index) => SHELF_BOARD_BASE_Y + index * SHELF_ROW_SPACING), top];
   const { highTech, shelfDepth, uprightWidth, uprightCenter, boardWidth, trimWidth } = getShelfKitDimensions(world, width);
@@ -305,6 +310,11 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, detailed, shelfMa
   const keepBackPanel = usesOccupiedShelfBackPanel(world.id);
   const persistentBackPanel = usesPersistentShelfBackPanel(world.id);
   const shelfBackColor = world.scene.shelfBack || world.scene.shelf;
+  // The wood map already carries stained timber albedo. Multiplying two
+  // dark pigments loses its grain, especially in the evening rooms.
+  const stainedWood = Boolean(shelfMaps) && !highTech;
+  const boardTint = stainedWood || world.id === "modern" ? "#ffe5c8" : world.scene.shelf;
+  const edgeTint = world.id === "modern" ? "#e5bc83" : highTech ? world.scene.metal : stainedWood ? "#ffcf95" : world.scene.trim;
   const shelfBackFill = persistentBackPanel ? {
     emissive: shelfBackColor,
     emissiveIntensity: world.id === "gothic" || world.id === "deco" || world.id === "foundry" ? 0.13 : 0.075
@@ -315,21 +325,23 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, detailed, shelfMa
   const frontEdgeTransforms: BoxTransform[] = boards.map((y) => ({ position: [0, y + 0.037, shelfDepth / 2 + 0.028], scale: [trimWidth, 0.07, 0.055] }));
   const backPanelTransforms: BoxTransform[] = Array.from({ length: 5 }, (_, row) => ({ position: [0, SHELF_BOARD_BASE_Y + SHELF_ROW_SPACING * row + 0.51, -shelfDepth / 2 - 0.002], scale: [boardWidth - 0.18, 0.82, 0.028] }));
   const shelfLightTransforms: BoxTransform[] = boards.slice(1).map((y) => ({ position: [0, y - 0.068, shelfDepth / 2 + 0.018], scale: [trimWidth - 0.3, 0.018, 0.025] }));
-  const heritageWoodFill = world.id === "heritage" ? { emissive: "#5a2e1e", emissiveIntensity: 0.055 } : {};
+  const woodFill = world.id === "modern" ? { emissive: "#ac7946", emissiveIntensity: 0.26 }
+    : world.id === "heritage" ? { emissive: "#5a2e1e", emissiveIntensity: 0.055 }
+    : world.id === "gothic" ? { emissive: "#854d32", emissiveIntensity: 0.097 } : {};
   const satinFinish = usesSatinShelfFinish(world.id) ? {
     roughness: world.id === "heritage" ? 0.78 : 0.66,
-    metalness: world.id === "heritage" ? 0.01 : 0.3,
+    metalness: world.id === "heritage" || world.id === "modern" ? 0.01 : 0.3,
     envMapIntensity: world.id === "heritage" ? 0.22 : 0.34
   } : {};
 
   return (
     <group>
-      {persistentBackPanel && <InstancedBoxes transforms={backTransforms} color={shelfBackColor} roughness={0.76} {...panelMaps} {...shelfBackFill} {...satinFinish} normalScale={0.18} castShadow={false} />}
-      {detailed && keepBackPanel && <InstancedBoxes transforms={backTransforms} color={world.scene.shelfDark} roughness={0.8} {...panelMaps} {...satinFinish} normalScale={0.18} castShadow={castShadow} />}
-      {detailed && keepBackPanel && <InstancedBoxes transforms={backPanelTransforms} color={world.scene.shelf} roughness={0.72} metalness={world.id === "arkship" ? 0.28 : 0} {...panelMaps} envMapIntensity={usesSatinShelfFinish(world.id) ? 0.24 : 1} normalScale={0.16} castShadow={castShadow} />}
-      <InstancedBoxes transforms={boardTransforms} color={world.scene.shelf} roughness={highTech ? 0.48 : 0.65} metalness={world.id === "foundry" || world.id === "arkship" ? 0.38 : world.id === "modern" || world.id === "lunar" ? 0.06 : 0.01} {...primaryMaps} {...heritageWoodFill} {...satinFinish} normalScale={0.2} castShadow={castShadow} />
-      {(persistentBackPanel || detailed) && <InstancedBoxes transforms={frontEdgeTransforms} color={highTech ? world.scene.metal : world.scene.trim} roughness={0.42} metalness={highTech ? 0.66 : 0.08} {...hardwareMaps} {...satinFinish} normalScale={0.16} castShadow={castShadow} />}
-      <InstancedBoxes transforms={uprightTransforms} color={highTech ? world.scene.metal : world.scene.trim} roughness={0.5} metalness={highTech ? 0.48 : 0.02} {...hardwareMaps} {...heritageWoodFill} {...satinFinish} normalScale={0.16} castShadow={castShadow} />
+      {persistentBackPanel && <InstancedBoxes transforms={backTransforms} aoMap={shading.backing} color={shelfBackColor} roughness={0.76} {...panelMaps} {...shelfBackFill} {...satinFinish} normalScale={0.18} castShadow={false} />}
+      {detailed && keepBackPanel && <InstancedBoxes transforms={backTransforms} aoMap={shading.backing} color={world.scene.shelfDark} roughness={0.8} {...panelMaps} {...satinFinish} normalScale={0.18} castShadow={castShadow} />}
+      {detailed && keepBackPanel && <InstancedBoxes transforms={backPanelTransforms} aoMap={shading.panel} color={world.scene.shelf} roughness={0.72} metalness={world.id === "arkship" ? 0.28 : 0} {...panelMaps} envMapIntensity={usesSatinShelfFinish(world.id) ? 0.24 : 1} normalScale={0.16} castShadow={castShadow} />}
+      <InstancedBoxes transforms={boardTransforms} color={boardTint} roughness={highTech ? 0.48 : 0.65} metalness={world.id === "foundry" || world.id === "arkship" ? 0.38 : world.id === "modern" || world.id === "lunar" ? 0.06 : 0.01} {...primaryMaps} {...woodFill} {...satinFinish} normalScale={0.2} castShadow={castShadow} />
+      {(persistentBackPanel || detailed) && <InstancedBoxes transforms={frontEdgeTransforms} color={edgeTint} roughness={0.42} metalness={highTech ? 0.66 : 0.08} {...hardwareMaps} {...satinFinish} normalScale={0.16} castShadow={castShadow} />}
+      <InstancedBoxes transforms={uprightTransforms} color={edgeTint} roughness={0.5} metalness={highTech ? 0.48 : 0.02} {...hardwareMaps} {...woodFill} {...satinFinish} normalScale={0.16} castShadow={castShadow} />
       {(world.id === "modern" || world.id === "deco" || world.id === "foundry" || world.id === "lunar" || world.id === "arkship") && (
         <InstancedBoxes transforms={shelfLightTransforms} color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={world.id === "foundry" ? 0.82 : 0.72} roughness={0.2} castShadow={false} />
       )}
@@ -510,7 +522,7 @@ const ScrollBay = memo(function ScrollBay({ shelf, width, world, cedarMaps, cast
   }, [top, width]);
   const primaryLabel = shelf.label || shelf.sectionLabel;
   const authorRange = shelf.authorRange && shelf.authorRange !== primaryLabel ? shelf.authorRange : undefined;
-  const shellFill = { emissive: "#5a3421", emissiveIntensity: 0.12 };
+  const shellFill = { emissive: "#764224", emissiveIntensity: 0.19 };
   const panelFill = { emissive: "#43271b", emissiveIntensity: 0.16 };
 
   return (
@@ -519,7 +531,7 @@ const ScrollBay = memo(function ScrollBay({ shelf, width, world, cedarMaps, cast
         <boxGeometry args={[width + 0.35, top, SCROLL_BAY_DESIGN.rearPanelDepth]} />
         <meshStandardMaterial color={SCROLL_BAY_DESIGN.liningColor} map={liningMap} normalMap={liningNormal} normalScale={new THREE.Vector2(0.1, 0.1)} roughnessMap={liningRoughness} roughness={0.86} emissive={SCROLL_BAY_DESIGN.liningEmissive} emissiveIntensity={0.055} />
       </mesh>
-      <InstancedBoxes transforms={shell} color={world.scene.shelf} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.3} roughness={0.62} metalness={0.01} castShadow={castShadow} {...shellFill} />
+      <InstancedBoxes transforms={shell} color={cedarMap ? "#ffe1ba" : world.scene.shelf} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.3} roughness={0.62} metalness={0.01} castShadow={castShadow} {...shellFill} />
       <InstancedBoxes transforms={slotDividers} color={SCROLL_BAY_DESIGN.dividerColor} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.34} roughness={SCROLL_BAY_DESIGN.dividerRoughness} metalness={SCROLL_BAY_DESIGN.dividerMetalness} castShadow={castShadow} emissive={SCROLL_BAY_DESIGN.dividerEmissive} emissiveIntensity={0.055} />
       <InstancedBoxes transforms={bronzeDetails} color={world.scene.metal} roughness={0.3} metalness={0.66} castShadow={castShadow} />
       <mesh position={[0, top + 0.35, SCROLL_BAY_DESIGN.outerCenterZ]} castShadow>

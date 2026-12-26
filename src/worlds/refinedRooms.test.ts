@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
-import { BackSide, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, Object3D, Path, Raycaster, Shape, ShapeGeometry, SphereGeometry, Vector3 } from "three";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { BackSide, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, Path, Raycaster, Shape, ShapeGeometry, SphereGeometry, Vector3 } from "three";
+import { readModel } from "./test/decodedModel";
 import { describe, expect, it } from "vitest";
 import { resolvePlanarCollisions, type CollisionRect, type PlanarVector } from "../navigation";
 import type { Book, ShelfPlacement } from "../types";
 import { focusPoseForBook, getBayAnchor, resolveBookTransform } from "./layout";
-import { getWorld } from "./registry";
+import { getWorld, WORLDS } from "./registry";
+import { insideShelf, shelfCollider } from "./shelfCollision";
 import { RENAISSANCE_COLUMN_Z, RENAISSANCE_DOME, RENAISSANCE_SOFFIT } from "./renaissanceArchitecture";
 import { getShelfKitDimensions } from "./shared";
 import type { BayAnchor, WorldDefinition } from "./types";
@@ -116,6 +116,7 @@ function entranceParts(world: WorldDefinition) {
 }
 
 function isWalkable(world: WorldDefinition, point: PlanarVector) {
+  if (world.bays.some((_, index) => insideShelf(point, shelfCollider(world, index)))) return false;
   if (world.obstacles.some((rect) => point.x > rect.minX - CAMERA_RADIUS && point.x < rect.maxX + CAMERA_RADIUS
     && point.z > rect.minZ - CAMERA_RADIUS && point.z < rect.maxZ + CAMERA_RADIUS)) return false;
   const resolved = resolvePlanarCollisions(point, point, world.bounds, [], CAMERA_RADIUS, world.walkablePolygon);
@@ -125,84 +126,6 @@ function isWalkable(world: WorldDefinition, point: PlanarVector) {
 function maximumPlacement(bay: number, row: number, slot: number): ShelfPlacement {
   return { documentId: `neutral-${bay}-${row}-${slot}`, shelfId: `display-bay-${bay + 1}`, bay, row, slot,
     ...MAX_BOOK, accentColor: "#777777", shelfSectionId: "general", importanceScore: 1 };
-}
-
-function readModel(id: string, tier: string) {
-  const bytes = readFileSync(`public/worlds/assets/models/${id}-${tier}.glb`);
-  const jsonLength = bytes.readUInt32LE(12);
-  const binary = bytes.subarray(28 + jsonLength);
-  const json = JSON.parse(bytes.subarray(20, 20 + jsonLength).toString("utf8")) as {
-    scene?: number;
-    scenes: Array<{ nodes: number[] }>;
-    nodes: Array<{ name?: string; mesh?: number; extras?: { width?: number }; children?: number[];
-      translation?: number[]; rotation?: number[]; scale?: number[]; matrix?: number[] }>;
-    meshes: Array<{ primitives: Array<{ attributes: { POSITION: number } }> }>;
-    accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; normalized?: boolean }>;
-    bufferViews: Array<{ byteOffset?: number; byteLength: number; byteStride?: number;
-      extensions?: { EXT_meshopt_compression?: { byteOffset: number; byteLength: number; byteStride: number;
-        count: number; mode: "ATTRIBUTES" | "TRIANGLES" | "INDICES"; filter?: "NONE" | "OCTAHEDRAL" | "QUATERNION" | "EXPONENTIAL" } } }>;
-  };
-  // Compose the actual glTF hierarchy, including its Blender coordinate root.
-  // Checking extras/names alone cannot detect collapsed anchors at the origin.
-  const objects = json.nodes.map((node) => {
-    const object = new Object3D();
-    if (node.matrix) {
-      object.matrix.fromArray(node.matrix);
-      object.matrixAutoUpdate = false;
-    } else {
-      if (node.translation) object.position.fromArray(node.translation);
-      if (node.rotation) object.quaternion.fromArray(node.rotation);
-      if (node.scale) object.scale.fromArray(node.scale);
-    }
-    return object;
-  });
-  json.nodes.forEach((node, index) => node.children?.forEach((child) => objects[index].add(objects[child])));
-  const scene = new Object3D();
-  json.scenes[json.scene ?? 0].nodes.forEach((index) => scene.add(objects[index]));
-  scene.updateMatrixWorld(true);
-  const anchor = (name: string) => {
-    const matches = json.nodes.flatMap((node, index) => node.name === name ? [{ node, object: objects[index] }] : []);
-    expect(matches, name).toHaveLength(1);
-    return matches[0];
-  };
-  const decodedViews = new Map<number, Uint8Array>();
-  const positions = async (name: string) => {
-    await MeshoptDecoder.ready;
-    const { node, object } = anchor(name);
-    expect(node.mesh, `${name} mesh`).toBeDefined();
-    return json.meshes[node.mesh!].primitives.flatMap((primitive) => {
-      const accessor = json.accessors[primitive.attributes.POSITION];
-      const view = json.bufferViews[accessor.bufferView];
-      const compressed = view.extensions?.EXT_meshopt_compression;
-      let data = decodedViews.get(accessor.bufferView);
-      if (!data) {
-        if (compressed) {
-          data = new Uint8Array(compressed.count * compressed.byteStride);
-          MeshoptDecoder.decodeGltfBuffer(data, compressed.count, compressed.byteStride,
-            binary.subarray(compressed.byteOffset, compressed.byteOffset + compressed.byteLength), compressed.mode, compressed.filter);
-        } else data = binary.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
-        decodedViews.set(accessor.bufferView, data);
-      }
-      const values = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      const componentBytes = accessor.componentType === 5126 || accessor.componentType === 5125 ? 4
-        : accessor.componentType === 5122 || accessor.componentType === 5123 ? 2 : 1;
-      const read = (offset: number) => {
-        const type = accessor.componentType;
-        const value = type === 5126 ? values.getFloat32(offset, true) : type === 5125 ? values.getUint32(offset, true)
-          : type === 5123 ? values.getUint16(offset, true) : type === 5122 ? values.getInt16(offset, true)
-            : type === 5121 ? values.getUint8(offset) : values.getInt8(offset);
-        const divisor = !accessor.normalized ? 1 : type === 5120 ? 127 : type === 5121 ? 255
-          : type === 5122 ? 32767 : type === 5123 ? 65535 : 4294967295;
-        return Math.max(accessor.normalized ? -1 : -Infinity, value / divisor);
-      };
-      const stride = view.byteStride ?? compressed?.byteStride ?? componentBytes * 3;
-      return Array.from({ length: accessor.count }, (_, index) => {
-        const offset = (accessor.byteOffset ?? 0) + index * stride;
-        return new Vector3(read(offset), read(offset + componentBytes), read(offset + componentBytes * 2)).applyMatrix4(object.matrixWorld);
-      });
-    });
-  };
-  return { anchor, positions };
 }
 
 describe.each(["renaissance", "deco"] as const)("%s refined room clearances", (id) => {
@@ -269,9 +192,13 @@ describe.each(["renaissance", "deco"] as const)("%s refined room clearances", (i
     }
   });
 
-  it("keeps the spawn and every outermost guided book view clear at the actual camera radius", () => {
+});
+
+describe.each(WORLDS.map(world => world.id))("%s navigation and model agreement", (id) => {
+  const world = getWorld(id);
+  it("keeps spawn and every guided shelf slot clear at the actual camera radius", () => {
     expect(isWalkable(world, { x: world.spawn.position[0], z: world.spawn.position[2] })).toBe(true);
-    for (let bay = 0; bay < 9; bay += 1) for (const slot of [0, 6, 13]) {
+    for (let bay = 0; bay < 9; bay += 1) for (let slot = 0; slot < 14; slot += 1) {
       const placement = maximumPlacement(bay, 2, slot);
       const book = { id: placement.documentId, placement } as Book;
       const pose = focusPoseForBook(book, world);
@@ -279,8 +206,8 @@ describe.each(["renaissance", "deco"] as const)("%s refined room clearances", (i
     }
   });
 
-  it.each(["cinematic", "lite"] as const)("preserves the spawn and all nine shelf transforms in the %s model", (tier) => {
-    const { anchor } = readModel(id, tier);
+  it.each(["cinematic", "lite"] as const)("preserves the spawn and all nine shelf transforms in the %s model", async (tier) => {
+    const { named: anchor } = await readModel(id, tier);
     const spawn = anchor("SPAWN").object.getWorldPosition(new Vector3());
     expect(spawn.distanceTo(new Vector3(...world.spawn.position)), "authored/runtime spawn").toBeLessThan(EPSILON);
     for (let bay = 0; bay < 9; bay += 1) {
@@ -303,10 +230,24 @@ describe.each(["renaissance", "deco"] as const)("%s refined room clearances", (i
 });
 
 it.each(["cinematic", "lite"] as const)("covers every authored Deco wall corner with the %s floor and ceiling", async (tier) => {
-  const model = readModel("deco", tier);
-  const surfaces = await Promise.all(["Octagonal marble floor", "Continuous octagonal ceiling"].map(model.positions));
-  const walls = await Promise.all(Array.from({ length: 8 }, (_, index) =>
-    model.positions(index === 0 ? "South entrance jamb 1" : `Ebony wall ${index}`)));
+  const { surfaces: decode } = await readModel("deco", tier);
+  const surfaces = ["Octagonal marble floor", "Continuous octagonal ceiling"].map(name => {
+    const result = decode(candidate => candidate === name);
+    expect(result, name).toHaveLength(1);
+    return result[0];
+  });
+  // Meshopt may combine all seven identical walls into one draw. Identify
+  // each physical wall by its radial position, never by instance order.
+  const panels = decode(name => name.startsWith("Ebony wall ") || name === "South entrance jamb 1");
+  expect(panels).toHaveLength(8);
+  const walls = Array.from({ length: 8 }, (_, index) => {
+    const matching = panels.filter(points => {
+      const center = points.reduce((total, p) => total.add(p), new Vector3());
+      return (Math.round(Math.atan2(center.x, center.z) * 4 / Math.PI) + 8) % 8 === index;
+    });
+    expect(matching, `wall in sector ${index}`).toHaveLength(1);
+    return matching[0];
+  });
   const planes = walls.map((vertices, index) => {
     const normal = { x: Math.sin(index * Math.PI / 4), z: Math.cos(index * Math.PI / 4) };
     return { normal, distance: Math.min(...vertices.map((point) => point.x * normal.x + point.z * normal.z)) };

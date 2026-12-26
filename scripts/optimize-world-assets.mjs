@@ -61,25 +61,29 @@ await Promise.all([mkdir(modelDir, { recursive: true }), mkdir(rawModelDir, { re
 const ktxBin = path.join(process.env.USERPROFILE || "", ".cache", "codex-tools", "KTX-Software-4.4.2-extracted", "bin");
 if (existsSync(ktxBin)) process.env.PATH = `${ktxBin}${path.delimiter}${process.env.PATH || ""}`;
 
-for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) {
-  await copyFile(path.join(root, "node_modules", "three", "examples", "jsm", "libs", "basis", file), path.join(basisDir, file));
-}
-
-for (const [world, hdri] of Object.entries(hdriByWorld)) {
-  await copyFile(
-    path.join(root, ".asset-cache", "worlds", "polyhaven", "hdris", `${hdri}_1k.hdr`),
-    path.join(environmentDir, `${world}.hdr`)
-  );
+if (!validateOnly) {
+  for (const file of ["basis_transcoder.js", "basis_transcoder.wasm"]) {
+    await copyFile(path.join(root, "node_modules", "three", "examples", "jsm", "libs", "basis", file), path.join(basisDir, file));
+  }
+  for (const world of selectedWorlds) {
+    await copyFile(
+      path.join(root, ".asset-cache", "worlds", "polyhaven", "hdris", `${hdriByWorld[world]}_1k.hdr`),
+      path.join(environmentDir, `${world}.hdr`)
+    );
+  }
 }
 
 for (const world of worlds) {
-  for (const tier of ["cinematic", "lite"]) {
+  // Make the startup tier available for a local walkthrough while the
+  // larger KTX2 textures encode. Both tiers still pass validation below.
+  for (const tier of ["lite", "cinematic"]) {
     const input = path.join(rawModelDir, `${world}-${tier}.raw.glb`);
     const output = path.join(modelDir, `${world}-${tier}.glb`);
+    if (validateOnly || !selectedWorlds.includes(world)) continue;
     if (!existsSync(input)) throw new Error(`Missing Blender output: ${path.relative(root, input)}`);
-    const current = validateOnly || !selectedWorlds.includes(world) || (existsSync(output)
+    const current = existsSync(output)
       && (await stat(output)).mtimeMs > (await stat(input)).mtimeMs
-      && await hasExpectedTextureEncoding(output, tier));
+      && await hasExpectedTextureEncoding(output, tier);
     if (!current) {
       const intermediates = [];
       let optimizedInput = input;
@@ -137,10 +141,14 @@ for (const world of worlds) {
     const file = path.join(modelDir, `${world}-${tier}.glb`);
     const rawFile = path.join(rawModelDir, `${world}-${tier}.raw.glb`);
     let bytes = await readFile(file);
-    const semanticResult = preserveSemanticNodes(bytes, await readFile(rawFile));
-    if (semanticResult.changed) {
-      bytes = semanticResult.buffer;
-      await writeFile(file, bytes);
+    // Validate every shipped bundle. Only rewrite semantic nodes for rooms
+    // actually rebuilt in this checkout, using those rooms' own raw exports.
+    if (!validateOnly && selectedWorlds.includes(world)) {
+      const semanticResult = preserveSemanticNodes(bytes, await readFile(rawFile));
+      if (semanticResult.changed) {
+        bytes = semanticResult.buffer;
+        await writeFile(file, bytes);
+      }
     }
     const report = await validator.validateBytes(new Uint8Array(bytes), {
       uri: path.basename(file),
@@ -244,6 +252,20 @@ function preserveSemanticNodes(optimizedBuffer, rawBuffer) {
   const semanticNodes = (raw.nodes || []).filter((node) => semanticPattern.test(node.name || ""));
   optimized.nodes ||= [];
   let changed = false;
+  // EXT_mesh_gpu_instancing can replace a group of identical authored
+  // columns, fixtures or balusters with a single anonymous node. Keep the
+  // surviving mesh's source label on the batch for inspection and filtering.
+  const sources = new Map((raw.nodes || []).filter(n => n.mesh != null && n.name)
+    .map(n => [raw.meshes[n.mesh].name, n.name]));
+  for (const node of optimized.nodes) {
+    if (node.name || !node.extensions?.EXT_mesh_gpu_instancing) continue;
+    const meshName = optimized.meshes[node.mesh].name;
+    const label = meshName && sources.get(meshName);
+    if (label) {
+      node.name = `${label} (instances)`;
+      changed = true;
+    }
+  }
   const rootIndex = optimized.nodes.findIndex((node) => node.name === "WORLD_COORDINATE_ROOT");
   let semanticRootIndex = rootIndex;
   if (semanticRootIndex < 0) {

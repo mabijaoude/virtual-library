@@ -9,7 +9,7 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 if (pkg.license !== "MIT" || pkg.engines.node !== ">=22.12.0") throw new Error("Keep package licensing and minimum Vite-compatible Node version explicit.");
 const readme = readFileSync("README.md", "utf8");
 if (readme.includes("\u2014")) throw new Error("README.md must not contain em dashes.");
-const files = ["README.md", ...required.filter(file => file.endsWith(".md")), "docs/images/README.md"];
+const files = ["README.md", ...required.filter(file => file.endsWith(".md")), "docs/images/README.md", "docs/room-tour.md"];
 for (const file of files) {
   const text = readFileSync(file, "utf8");
   for (const match of text.matchAll(/\[[^\]\n]*\]\(([^)\s]+)\)/g)) {
@@ -19,8 +19,15 @@ for (const file of files) {
     if (!existsSync(path.resolve(path.dirname(file), target))) throw new Error(`${file}: missing linked file ${target}`);
   }
 }
-const screenshots = [...new Set([...readme.matchAll(/!\[[^\]]+\]\((docs\/images\/[^)]+\.jpg)\)/g)].map(match => match[1]))];
-if (screenshots.length < 6) throw new Error("Include five reviewed rooms and the reader in the README.");
+const screenshots = new Set([...readme.matchAll(/!\[[^\]]+\]\((docs\/images\/[^)]+\.jpg)\)/g)].map(match => match[1]));
+if (screenshots.size < 6) throw new Error("Include five reviewed rooms and the reader in the README.");
+const tour = readFileSync("docs/room-tour.md", "utf8");
+const { assets } = JSON.parse(readFileSync("public/worlds/asset-manifest.json", "utf8"));
+for (const { world } of assets) {
+  const file = `images/${world}.jpg`;
+  if (!tour.includes(`(${file})`)) throw new Error(`Missing room tour image: ${world}`);
+  screenshots.add(`docs/${file}`);
+}
 for (const file of screenshots) {
   const bytes = readFileSync(file);
   const meta = await sharp(bytes).metadata();
@@ -40,4 +47,4 @@ for (const [source, copy] of noticePairs) {
   const expected = readFileSync(source, "utf8").replaceAll("\r\n", "\n").replaceAll("(public/DEPENDENCY_LICENSES.json)", "(DEPENDENCY_LICENSES.json)");
   if (!existsSync(copy) || expected !== readFileSync(copy, "utf8").replaceAll("\r\n", "\n")) throw new Error(`Refresh the distributed notice: ${copy}`);
 }
-console.log(`Release documents, local links, six screenshots, and distributed notices verified.`);
+console.log(`Release documents, local links, ${screenshots.size} screenshots, and distributed notices verified.`);

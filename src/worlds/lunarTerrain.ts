@@ -73,9 +73,22 @@ export function createLunarTerrain(quality: ResolvedQuality) {
     // without another real-time shadow map or render pass.
     let occlusion = 1;
     if (z > -240) for (const step of [1.2, 2.4, 4.8, 9.6, 19.2, 38.4]) {
-      const obstruction = lunarHeight(x - step * 0.89, z - step * 0.456) - y - step * 0.413;
-      occlusion = Math.min(occlusion, 1 - 0.6 * THREE.MathUtils.smoothstep(obstruction, 0.04, 0.42));
-      if (occlusion <= 0.4) break;
+      const obstruction = lunarHeight(x - step * 0.89, z - step * 0.456) - y - step * 0.13;
+      occlusion = Math.min(occlusion, 1 - 0.82 * THREE.MathUtils.smoothstep(obstruction, 0.015, 0.23));
+      if (occlusion <= 0.18) break;
+    }
+    // The terrain already has the sampling density for the longer shadow of
+    // the rover and the radio mast. Keep it on the ground as the LOD changes.
+    const shadow = (cx: number, cz: number, length: number, radius: number) => {
+      const dx = x - cx, dz = z - cz;
+      const along = dx * 0.89 + dz * 0.456;
+      const cross = dz * 0.89 - dx * 0.456;
+      const distance = Math.hypot(cross, along - THREE.MathUtils.clamp(along, 0, length));
+      return 0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, radius * 0.66, radius);
+    };
+    if (z > -51 && x > -10 && x < 74) {
+      occlusion *= Math.min(shadow(LUNAR_ROVER.x, LUNAR_ROVER.z, 9.4, 1.62),
+        shadow(15.1, -47, 40, 1.08), shadow(48.9, -29.7, 10.5, 3.84));
     }
     const shade = (0.78 + noise(x * 0.16, z * 0.16) * 0.055 + noise(x * 0.037, z * 0.037) * 0.1) * occlusion;
     colors.set([shade, shade * 0.99, shade * 0.97], i * 3);
