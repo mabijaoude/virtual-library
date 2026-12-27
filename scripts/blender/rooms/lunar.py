@@ -151,6 +151,7 @@ def furnish(w):
         for i in range(-6, 7):
             deck.box((x + 0.129 * i, 0.44, -7.3), (0.072, 0.28, 0.032), GRAPHITE)
     survey_dish(w)
+    power_station(w)
 
 
 def survey_dish(w):
@@ -165,6 +166,9 @@ def survey_dish(w):
     dish.lathe(base, [(0.75, -4), (0.75, 1.92), (0.9, 2.02), (0.9, 2.35), (0.49, 2.41), (0.49, 4.8)], PORCELAIN)
     dish.lathe(base, [(0.78, 1.45), (0.78, 1.79)], OCHRE)
     dish.lathe(base, [(0.88, 2.84), (0.88, 3.08)], GRAPHITE)
+    # Keep the drive skirt above the static bearing. The feed support,
+    # reflector and rear ribs all rotate about the optical axis pedestal.
+    dish = w.batch("Tracking reflector", 0.19, 0.58)
     center = base + UP * 4.8
     axis = Vector((-0.55, 0.68, 0.48)).normalized()
     u = axis.orthogonal().normalized()
@@ -180,3 +184,68 @@ def survey_dish(w):
         if j % 4 == 0:
             dish.beam(center + radial * 2.1 + axis * 0.3, center + axis * 3.12, 0.071, 0.071, GRAPHITE)
     dish.lathe(center, [(0.23, 2.75), (0.31, 3.11), (0.18, 3.48)], OCHRE, 16, axis)
+
+
+
+def power_station(w):
+    """A low polar photovoltaic wing, cable trunks and the azimuth bearing."""
+    frame = w.batch("Array battens", .36, .52)
+    wafer = w.batch("Monocrystalline cells", .22, .38)
+    foil = w.batch("Insulated distribution", .32, .55)
+    fine = w.batch("Array harness", .27, .59, detail=True)
+    base = Vector((15.1, 0, -47))
+    frame.lathe(base, [(.51,3.084),(.71,3.345),(.693,3.77),(.595,3.896)], GRAPHITE, 32)
+    frame.band(base+UP*3.617,.715,.092,.21,OCHRE,32)
+    frame.band(base+UP*3.83,.704,.128,.089,TITANIUM,32)
+    for i in range(18):
+        a = i*tau/18
+        fine.lathe(base + Vector((.691*cos(a),3.866,.691*sin(a))), [(.041,0),(.041,.06)], SEAL, 6)
+    for side in (-1,1):
+        p = base + RIGHT * side * 2.62
+        foil.box(p, (1.14, 1.68, 1.037), "#b99056")
+        for y in (-.727,0,.727):
+            frame.box(p+UP*y, (1.19,.086,1.091), TITANIUM)
+        for n in (-1,1):
+            frame.lathe(p+RIGHT*n*.404, [(.243,-4.41),(.124,-.713)], GRAPHITE,12)
+        for i in range(9):
+            fine.box(p + UP*(.085+i*.069) + FRONT*.533, (.919,.029,.034),SEAL)
+
+    # Broad rear stiffeners face the habitat. Individual panels face the
+    # existing low sun. Truss feet reach through both terrain detail levels.
+    mast = Vector((-22.8, 0, -46.6))
+    normal = Vector((-82,12,-42)).normalized()
+    along = normal.cross(UP).normalized()
+    high = along.cross(normal).normalized()
+    hub = mast + UP*2.059
+    frame.lathe(mast, [(.477,-4.91),(.354,.661),(.202,1.95),(.182,2.29)], PORCELAIN, 16)
+    frame.lathe(hub,[ (.431,-.459),(.437,.412)], OCHRE,16,normal)
+    for i in range(3):
+        a = i*tau/3
+        foot = mast + Vector((cos(a)*1.63,0,sin(a)*1.63))
+        frame.lathe(foot, [(.352,-4.42),(.298,-.39),(.128,.035)], GRAPHITE,12)
+        frame.beam(foot, mast+UP*1.08,.176,.172,TITANIUM)
+    frame.beam(hub-along*6.07,hub+along*6.07,.286,.25, TITANIUM,normal)
+    for side in (-1,1):
+        for wing in range(3):
+            c = hub + along * side * (.574 + (wing+.5)*1.92) + normal * .276
+            def corner(a,b,d=0, c=c): return c + along*a + high*b + normal*d
+            for u in (-.924,0,.924):
+                frame.beam(corner(u,-1.585), corner(u,1.585),.073,.104,PORCELAIN,normal)
+            for v in (-1.571,1.571):
+                frame.beam(corner(-.923,v),corner(.923,v),.068,.096,PORCELAIN,normal)
+            for row in range(8):
+                for col in range(4):
+                    x,y = (col-1.5)*.455,(row-3.5)*.383
+                    rect = [corner(x+dx*.219,y+dy*.183) for dx,dy in ((-1,-1),(1,-1),(1,1),(-1,1))]
+                    wafer.prism(rect,normal*.039, ("#10213d","#192f50","#203551")[(row+col+wing)%3])
+            for i in (-1,1):
+                frame.beam(corner(-.813,0,-.132),corner(.797,1.443*i,-.066),.042,.057,TITANIUM,normal)
+                fine.beam(corner(-.87,i*1.49,-.072),corner(.817,0,-.086),.027,.034,GRAPHITE,normal)
+            foil.beam(corner(-.94,-.32,-.1),corner(.94,-.32,-.1),.069,.059,"#b0864d",normal)
+            foil.box(corner(0,-.266,-.173),(.267,.432,.193),GRAPHITE)
+            for u in (-.93,.93):
+                frame.beam(corner(u,0,-.319),corner(u,0,.071),.133,.144,GRAPHITE,high)
+    for side in (-1,1):
+        foil.tube([hub + along*side*.8 - normal*.051, hub + along*side*.58 - UP*.55,
+                   mast + UP*.648 + along*side*.327, mast + along*side*.414, mast + along*side*.414 - UP*2.6],
+                  .062, "#d2a562", normal, 8)

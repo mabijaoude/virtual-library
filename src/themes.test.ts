@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { scrollPresentation } from "./components/ScrollCollection";
 import { resolvePlanarCollisions, type CollisionRect, type PlanarVector } from "./navigation";
 import { LUNAR_CONTROL_PLINTH_POSITIONS } from "./worlds/RoomDetails";
-import { ALEXANDRIA_HARBOR_COMPOSITION } from "./worlds/AlexandriaExterior";
+import { hullPosition, traders } from "./worlds/harborTraffic";
 import { ARKSHIP_EXTERIOR_DESIGN } from "./worlds/SpaceExteriors";
 import { ALEXANDRIA_ENTRANCE_DESIGN, getAlexandriaMuralClearance } from "./worlds/alexandriaEntrance";
 import { ARKSHIP_NAVIGATION_DESIGN } from "./worlds/arkshipNavigation";
@@ -286,10 +286,10 @@ describe("library worlds", () => {
     expect(gothic.scene.key).toBe("#a9cfff");
   });
 
-  it("cache-busts the simplified Alexandria study model", () => {
+  it("cache-busts the Alexandria quay and palms", () => {
     const alexandria = getWorld("alexandria");
-    expect(alexandria.assets.completeModel).toContain("ceremonial-doorway");
-    expect(alexandria.assets.fallbackModel).toContain("ceremonial-doorway");
+    expect(alexandria.assets.completeModel).toContain("working-quays");
+    expect(alexandria.assets.fallbackModel).toContain("working-quays");
   });
 
   it("keeps shelf boards and trim inside the upright faces", () => {
@@ -453,12 +453,13 @@ describe("library worlds", () => {
   });
 
   it("keeps Alexandria's preferred open harbor consistent across quality levels", () => {
-    expect(ALEXANDRIA_HARBOR_COMPOSITION).toEqual({
-      detailedQuays: false,
-      cityRelief: false,
-      detailedVessels: false,
-      landmarks: false
-    });
+    // Same scene graph on every tier. Keep all passing traffic beyond the
+    // mooring and the two landing stages, without a skyline in the channel.
+    expect(traders.filter(ship => ship.lane === 0)).toHaveLength(1);
+    for (let i = 1; i < traders.length; i++) {
+      const nearest = hullPosition(i, -traders[i].phase / traders[i].rate);
+      expect(nearest.z + 3 * nearest.scale).toBeLessThan(-23);
+    }
   });
 
   it("gives the Alexandrian catalogue varied but deterministic scroll furniture", () => {

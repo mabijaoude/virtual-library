@@ -22,7 +22,7 @@ Do not begin by editing a `.glb` or `.blend` file. First locate the layer that o
 Search by the visible object name, component name, or world function:
 
 ```powershell
-rg -n "ChairCluster|ModernBench|GothicLectern|ToolCart" src/worlds
+rg -n "ChairCluster|ModernBench|DecoSideTable|Waxlight" src/worlds
 rg -n "modern_arm_chair|Reading table|build_modern" scripts/blender/build_worlds.py
 ```
 
@@ -30,17 +30,19 @@ The editable `.blend` files under `art-source/worlds/` contain local asset paths
 
 The generator works in metres with Y up and +Z toward the entrance. Each room's `furnish(workshop)` function can add grouped fittings to its structural shell. The shared profiles in `scripts/blender/atelier.py` generate real meshes with per-vertex pigment. Reuse a batch for parts with the same finish to avoid one draw per moulding. Keep silhouettes, railings and supports in the base model. Reserve `detail=True` for close-up work such as relief carving. Preview both tiers with the runtime lights and furnishings.
 
-## Example: remove runtime furniture
+## Example of a runtime change
 
-To remove the two lecterns from Gothic Nocturne:
+To adjust Gothic Nocturne’s candlelight, open `Waxlight` in `src/worlds/Nocturne.tsx`. The wick, wax and brass stand are part of the room model. Use `GOTHIC_CANDLE_STAND_POSITIONS` to keep the light source attached to the wick. Check the lit and paused views in both model tiers. Adjusting only the light requires no model rebuild or model revision.
 
-1. Open `GothicDetails` in `src/worlds/RoomDetails.tsx`.
-2. Remove the two `GothicLectern` elements.
-3. Remove or reposition dependent chairs and paper only when that is also part of the intended design.
-4. Inspect `gothic.obstacles` in `src/worlds/registry.ts`. The current lecterns do not have their own obstacle, so no collision change is required.
-5. Run the standard verification commands below.
+The chained atlas is part of the architecture. For changes to the lectern, coordinate `scriptorium()` in `rooms/gothic.py`, the `LECTERN` collider in `build_gothic()`, and `GOTHIC_LECTERN` in `src/worlds/gothicPlan.ts`. The same footprint drives walking, contact shading and shelf sightlines.
 
-This is a source-code-only change. Do not rebuild Blender assets, and do not change the world asset cache revision.
+## Moving assemblies
+
+- Use `RoomClock` for local effects. Its seconds hold steady during a motion pause. Keep a stable uniform across the compact and detailed models so upgrading does not reset the weather.
+- Use `rigidMovement` or `pivotMovement` for rigid meshes. The model loader may quantize coordinates and rotate parents. Bind each moving node in room space. Check its actual name in the packed model, as materials may be shared with a different node.
+- The Art Deco clock reads one local wall time for all four faces. It holds its pose when paused. Its enamel register runs on room time.
+- The gull study is part of the Alexandria working file. Exporting that room also writes the compact wing and body data in `src/worlds/seabird.json`. Keep it in sync when changing the study.
+- Compare moving and paused frames from a stationary camera. Walk around the assembly in both tiers, approach from an angle, then return after switching rooms. Check that attached hardware and shadows follow the same motion.
 
 ## Rebuild the architecture
 
@@ -82,7 +84,7 @@ When a runtime model, environment, backplate, or art asset changes, update that 
 Before accepting a furniture change, check these contracts:
 
 - `SPAWN`, `SHELF_BAY_00` through `SHELF_BAY_08`, and their clearance anchors must remain present in both model tiers.
-- The spawn point must not be inside new furniture.
+- The spawn point and `viewpoint` in the room registry must be on open floor. Check the view from **Controls** in both landscape and portrait, then walk away from the stop.
 - Every shelf must remain reachable and readable.
 - A complete shelf case, including its base and trim, must not intersect an entrance frame, portal, grille, window return, column, or wall reveal.
 - Keep a continuous service lane from 0.6 m to 2.8 m in front of every shelf face; movable furniture should include at least 0.35 m of visual clearance from that lane.

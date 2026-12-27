@@ -1,10 +1,10 @@
 # Application screenshots
 
-Captured on 2026-12-26 from a local build of the nine-room update based on `7f7f803`. The collection contains only the bundled Start Here guide.
+Captured on 2026-12-27 from a local build of the animated room update based on `8203166`. The collection contains only the bundled Start Here guide.
 
 The [room tour](../room-tour.md) shows all nine rooms. The main README uses five of these views and the Markdown reader. Each screenshot shows the running application at Auto quality, normal brightness and a 1280 by 720 browser viewport.
 
-To refresh them:
+Use the following procedure to refresh the captures.
 
 1. Use a browser profile with no personal imports or shelf preferences.
 2. Open a room using its `?world=` link, wait for the complete room, and keep debug overlays closed.

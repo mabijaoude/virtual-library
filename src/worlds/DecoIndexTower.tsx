@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { useRef, useContext } from "react";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
+import { RoomClock } from "./roomTime";
 import { InstancedBoxes } from "./shared";
 
 // A revolving enamel register between two fixed bearings. Cross-sections
@@ -18,17 +19,20 @@ function radialParts(count: number, radius: number, y: number,
 }
 
 const flutes = radialParts(24, 0.671, 2.311, i => [i % 3 ? 0.019 : 0.043, 2.939, 0.04]);
-const marks = radialParts(96, 0.734, 2.294, i => [i % 12 ? 0.013 : 0.04, i % 12 ? 0.077 : 0.162, 0.028]);
+// Clear the fixed enamel uprights (outer radius .734 m) and pass behind
+// the clock cases (back at .803 m), even when marks line up with a support.
+const marks = radialParts(96, 0.764, 2.294, i => [i % 12 ? 0.013 : 0.04, i % 12 ? 0.077 : 0.162, 0.028]);
 const gold = { color: "#dfaa61", metalness: 0.49, roughness: 0.32 };
 
-export function DecoIndexTower({ reducedMotion }: { reducedMotion: boolean }) {
+export function DecoIndexTower() {
+  const time = useContext(RoomClock);
   const drum = useRef<THREE.Group>(null);
-  const beacon = useRef<THREE.Mesh>(null);
+  const beacon = useRef<THREE.MeshStandardMaterial>(null);
   const light = useRef<THREE.PointLight>(null);
-  useFrame(({ clock }, delta) => {
-    if (!reducedMotion && drum.current) drum.current.rotation.y += delta * 0.047;
-    const pulse = reducedMotion ? 1 : 0.95 + Math.sin(clock.elapsedTime * 1.8) * 0.05;
-    if (beacon.current) beacon.current.scale.setScalar(pulse);
+  useFrame(() => {
+    if (drum.current) drum.current.rotation.y = time.value * .047;
+    const pulse = .973 + Math.sin(time.value * 1.8) * .027;
+    if (beacon.current) beacon.current.emissiveIntensity = 1.1 * pulse;
     if (light.current) light.current.intensity = 1.36 * pulse;
   });
 
@@ -48,11 +52,11 @@ export function DecoIndexTower({ reducedMotion }: { reducedMotion: boolean }) {
       </mesh>
       <InstancedBoxes {...gold} transforms={flutes} />
       <mesh position-y={2.294}>
-        <cylinderGeometry args={[0.723, 0.723, 0.232, 64]} />
+        <cylinderGeometry args={[0.752, 0.752, 0.232, 64]} />
         <meshStandardMaterial color="#18211d" roughness={0.29} metalness={0.14} />
       </mesh>
       {[-1, 1].map(s => <mesh key={s} position-y={2.294 + s * 0.119} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[0.72, 0.024, 8, 64]} />
+        <torusGeometry args={[0.755, 0.018, 8, 64]} />
         <meshStandardMaterial {...gold} />
       </mesh>)}
       <InstancedBoxes {...gold} castShadow={false} transforms={marks} />
@@ -65,9 +69,9 @@ export function DecoIndexTower({ reducedMotion }: { reducedMotion: boolean }) {
       <cylinderGeometry args={[0.38, 0.62, 0.34, 8]} />
       <meshStandardMaterial color="#20241d" roughness={0.22} metalness={0.24} />
     </mesh>
-    <mesh ref={beacon} position-y={4.43}>
+    <mesh position-y={4.43}>
       <sphereGeometry args={[0.16, 18, 12]} />
-      <meshStandardMaterial color="#ffe4a2" emissive="#ffc96f" emissiveIntensity={1.1} roughness={0.24} toneMapped={false} />
+      <meshStandardMaterial ref={beacon} color="#ffe4a2" emissive="#ffc96f" emissiveIntensity={1.1} roughness={0.24} toneMapped={false} />
     </mesh>
     <pointLight ref={light} position-y={4.59} color="#ffce83" intensity={1.36} distance={4} decay={2} />
   </group>;

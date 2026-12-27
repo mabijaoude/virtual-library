@@ -1,6 +1,6 @@
 # Immersive rooms and faster arrivals
 
-This change improves the default library before adding expensive visual effects. Every room still opens with its architecture, furnishings, shelf labels, and complete collection. Auto remains the default; Cinematic is an explicit preference.
+Each room opens with its architecture, furnishings, shelf labels and collection in place. Auto is the default quality. Cinematic is available in display settings. See the [room tour](room-tour.md) for a route through the nine rooms.
 
 ## Loading and rendering
 
@@ -14,17 +14,17 @@ This change improves the default library before adding expensive visual effects.
 
 | Room | Changes |
 | --- | --- |
-| Modern Archive | Offset arrival reveals the daylight installation and garden; softer stone response, furniture contact shading, and framed entrance panels. |
-| Heritage Oak | Arrival looks past the reading chairs toward the fireplace; warmer practical light, softer leather and wood response, paneled doors, and a compact animated flame silhouette. |
-| Gothic Nocturne | Arrival reveals the nave and rose window; readable cool stone light, a restrained window-light pool, and an iron entrance grille flanked by two unobstructed nightscape panels. |
-| Renaissance Scriptorium | A marble-framed opening onto a modeled stone terrace, low balustrade and cypress garden, with distant hills and a continuous sky. Three selected wall bays hold bronze and carved-stone studies; shelf routes remain open. The exterior reuses the existing photograph and marble maps, with instanced planting and no additional lights or animation. |
-| Art Deco Athenaeum | Stronger brass and emerald definition, softer seat/floor response, furniture contact, and a geometric brass entrance grille. |
-| Neon Foundry | Twin copper relay chambers flank the industrial shutter, with recessed rotors, inspection meters, and slowly travelling cyan/magenta signals. Satin wall panels and floor conduits tie the machinery into the room without additional texture downloads or shadow lights. |
-| Lunar South Pole Archive | Offset arrival retains the Earth view, improves task-light balance, softens the deck, and gives the entrance pressure-door detailing. |
-| Arkship Memory Gallery | Continuous observation sky with softly fading nebulae; a passenger almanac shares journey, habitat and community information, with a static overview when motion is paused. |
-| The Alexandrian Mouseion | Warmer harbor light and softer limestone, contact below the exhibit, and portrait framing centered on the mechanism. Preserve the existing archive grille and sourced exhibit. |
+| Modern Archive | A cobalt wind sculpture turns over a planted court. Ripples break up the pavilion reflection. Only the courtyard layer is drawn into the small reflection target. |
+| Heritage Oak | A tufted chair pair, fountain pen and spectacles flank the banker lamp. Rain streaks across the high windows. Split elm, coals and a small volume of flame sit behind the guard. |
+| Gothic Nocturne | Candlelight catches the carved standards. The stained glass casts a patch of color along the nave. A chained celestial atlas sits below the rose, opposite two views of the moonlit valley. |
+| Renaissance Scriptorium | The fountain streams disturb the water below. Beyond the terrace, vines and cypresses sway as butterflies move among the flowers. |
+| Art Deco Athenaeum | Four clock faces read local time around the revolving register. The floor catches the chandelier light. Coffee and pull-chain lamps sit beside the chairs. |
+| Neon Foundry | Hot steel travels on paired tracks beyond the windows. Mill lights reflect on the rails while the copper separators vent steam. |
+| Lunar South Pole Archive | A survey rover follows the ridge with work lights, moving wheels and a ground shadow. A reflector tracks above the solar array. Clouds turn on Earth. |
+| Arkship Memory Gallery | A service tender passes the promenade under its own lights as a moon travels past the rings. The planet follows a continuous path. |
+| The Alexandrian Mouseion | Loaded quays, palms and mooring lines frame the colonnade. Sailboats disturb the water, a moored craft rocks and gulls wheel over the harbor. |
 
-The contact and window-light masks are small procedural textures. This pass adds no downloaded model, sound, or material asset. Existing shelf anchors, aisle clearances, and collision bounds remain in place.
+The room models and animated details are original project work. The windows reuse the existing backplates. Exterior and lighting effects use procedural shaders and local geometry. The new Gothic lectern has a collision marker. Each case still has 70 book slots and clears its archive boxes or drawers at 35 books.
 
 ## Reading and exploration
 
@@ -41,7 +41,7 @@ Use the commands and visual protocol in [scene development](scene-development.md
 
 Local browser timings are diagnostic evidence, not a guarantee for another device or host. Cinematic still requires substantially more rendering work and data. A release should also receive a real-phone touch/landscape pass and cold/warm measurements on its intended host.
 
-This pass uses procedural contact shading rather than baked architectural lightmaps. Larger exterior reconstructions, extensive new landmark mechanics, and additional decorative clutter are separate art changes that need their own performance evidence.
+Check moving and paused views side by side from a fixed camera. Walk toward the outdoor openings and look back into the room. A second approach at an angle helps reveal objects that separate from moving assemblies or sit above their supports.
 
 ## Publication rehearsal
 

@@ -2,7 +2,7 @@
 
 from math import cos, sin, tau
 
-from atelier import RIGHT, UP, Vector
+from atelier import FRONT, RIGHT, UP, Vector
 
 BONE = "#bdcbd0"
 BLUE = "#5b7589"
@@ -18,6 +18,8 @@ def furnish(w):
     amber = w.batch("Pilot lamps", glow=(HONEY, 1.5))
     ice = w.batch("Light guides", glow=(ICE, 1.15))
     hardware = w.batch("Shutter hardware", 0.47, 0.38, detail=True)
+    service_tender(w)
+    docking_sill(w)
 
     # One curved section serves the pressure shell, gasket and internal ribs.
     def arc(z, offset):
@@ -183,3 +185,132 @@ def furnish(w):
         )
     for y in (1.53, 3.83):
         trim.lathe((7.75, y, 0), [(0.12, -0.14), (0.16, -0.1), (0.16, 0.1), (0.11, 0.16)], BRASS)
+
+
+
+def service_tender(w):
+    """An uncrewed inspection tender station-keeping off the starboard side.
+
+    It flies parallel to the gallery. The bright port-side service hatch
+    and the offset sensor head face the readers below the solar outriggers.
+    """
+    c = Vector((38, 9, 0))
+    hull = w.batch("Tender blanket", .23, .46)
+    trim = w.batch("Tender foil", .46, .38)
+    dark = w.batch("Tender graphite", .29, .65)
+    glow = w.batch("Tender approach lamps", .08, .36, glow=("#8adffc", 2.9))
+    aft = w.batch("Tender tail markers", .13, .38, glow=("#ff5728", 2.26))
+    fine = w.batch("Tender latches", .38, .47, detail=True)
+    foil = "#c08a4b"
+    ceramic = "#dfded1"
+    carbon = "#273444"
+    navy = "#0c2036"
+    # Pressure vessel, ribbed thermal blanket, docking tunnel and petal ring.
+    hull.lathe(c, [(.526,-2.337),(.963,-1.917),(1.056,-1.637),(1.056,.558),
+                   (.94,.772),(.762,.83)], ceramic, 24, FRONT)
+    trim.lathe(c, [(.464,-2.66),(.49,-2.632),(.546,-2.556),(.546,-2.27)], foil,24,FRONT)
+    dark.lathe(c, [(.395,-2.709),(.391,-2.647)], carbon,24,FRONT)
+    trim.band(c-FRONT*2.692,.461,.099,.086,BONE,24,FRONT)
+    for i in range(6):
+        a = i*tau/6
+        n = RIGHT*cos(a) + UP*sin(a)
+        hull.beam(c+n*.458-FRONT*2.692,c+n*.53-FRONT*2.837,.16,.059,BONE,FRONT)
+    for k,z in enumerate((-1.611,-1.516,-.71,.043,.487)):
+        trim.band(c + FRONT*z, 1.065,.043,.083 if k else .13, foil if k<2 else BLUE,32,FRONT)
+    for i in range(12):
+        a = i*tau/12
+        n = RIGHT*cos(a) + UP*sin(a)
+        trim.beam(c+n*1.057-FRONT*1.49,c+n*1.057+FRONT*.52,.024,.027,BLUE,n)
+        if i%3 == 0:
+            p = c+n*1.162-FRONT*1.267
+            dark.box(p,(.266,.41,.526),carbon,(0,0,a))
+            for side in (-1,1):
+                q = p+FRONT*side*.124
+                trim.lathe(q, [(.104,.103),(.066,.158),(.103,.272)], foil,10,n)
+                dark.lathe(q, [(.081,.261),(.081,.28)], SEAL,10,n)
+            glow.box(p-FRONT*.28,(.15,.226,.06),ICE,(0,0,a))
+    for side in (-1,1):
+        normal = RIGHT*side
+        h = c + normal * 1.031 - FRONT*.322
+        dark.lathe(h, [(.446,-.18),(.448,.093),(.386,.12)],carbon,24,normal)
+        trim.band(h+normal*.119,.334,.081,.037,BRASS,24,normal)
+        hull.lathe(h, [(.277,.129),(.27,.144)],BONE,20,normal)
+        fine.box(h+normal*.174,(.061,.042,.28),SEAL)
+        for i in range(12):
+            a = i*tau/12
+            fine.lathe(h+(UP*cos(a)+FRONT*sin(a))*.414,[(.026,.082),(.026,.118)],BONE,6,normal)
+    # Equipment module, recessed radiators and a quartet of unlit bells.
+    dark.lathe(c, [(.76,.65),(.78,.926),(.951,1.),(.951,2.3),(.809,2.443)], carbon,16,FRONT)
+    for z in (.856,.975,2.187,2.325):
+        trim.band(c+FRONT*z, .955 if z>.9 else .815,.089,.101,foil,24,FRONT)
+    for i in range(8):
+        a = (i+.5)*tau/8
+        n = RIGHT*cos(a)+UP*sin(a)
+        p = c+n*.941+FRONT*1.628
+        hull.box(p,(.109,.589,.847),BLUE if i%2 else ceramic,(0,0,a))
+        for j in range(-2,3):
+            fine.box(p+n*.063+FRONT*j*.14,(.025,.482,.048),SEAL,(0,0,a))
+    for dx in (-1,1):
+        for dy in (-1,1):
+            q=c+RIGHT*dx*.377+UP*dy*.377+FRONT*2.378
+            trim.lathe(q,[(.205,0),(.154,.175),(.278,.552),(.221,.552),(.12,.17),(.147,0)],BLUE,16,FRONT,True)
+            dark.lathe(q,[(.184,.139),(.191,.218)],navy,16,FRONT)
+            aft.box(q+RIGHT*dx*.291,(.085,.118,.134),HONEY)
+    # Two fold-out wings. Cell breaks, silver frames and a slender bus bar
+    # across each bank keep the dark side readable against the star field.
+    for side in (-1,1):
+        s = c + FRONT*1.56
+        trim.lathe(s,[(.12,.84),(.12,1.412)],foil,12,UP*side)
+        hull.lathe(s,[(.224,1.083),(.217,1.326)],BONE,12,UP*side)
+        for bank in range(2):
+            p = s + UP*side*(2.04+bank*1.262)
+            dark.box(p,(.122,1.214,1.656),BLUE)
+            for col in range(4):
+                for row in range(3):
+                    for face in (-1,1):
+                        cell=p+UP*(row-1)*.397+FRONT*(col-1.5)*.401+RIGHT*face*.069
+                        dark.box(cell,(.035,.374,.372),[navy,"#17406a","#213951"][(bank+row+col)%3])
+            for i in (-1,1):
+                trim.box(p+UP*i*.607,(.181,.059,1.72),BONE)
+                trim.box(p+FRONT*i*.827,(.16,1.24,.049),BONE)
+            trim.box(p,(.18,1.24,.038),foil)
+        (glow if side>0 else aft).box(s+UP*3.968*side,(.216,.082,.27),BONE)
+    # Forward star tracker on a two-axis stirrup, pointed back at the hull.
+    p = c-UP*.854-RIGHT*.848-FRONT*1.876
+    trim.beam(c-UP*.57-RIGHT*.54-FRONT*1.691,p,.176,.157,BRASS)
+    hull.lathe(p, [(.227,-.112),(.235,.138),(.17,.231)], BONE,16,-RIGHT)
+    glow.lathe(p, [(.126,.232),(.102,.26)],ICE,16,-RIGHT)
+
+
+
+def docking_sill(w):
+    """Recessed optical guides on the pressure shell's outer flange."""
+    case = w.batch("Optical guides", .38, .47)
+    glow = w.batch("Rendezvous strobes", .16, .38, glow=("#82e6f4", 1.74))
+    fine = w.batch("Guide fasteners", .52, .4, detail=True)
+    for k in range(-2,3):
+        z = k*4.58
+        p = Vector((12.293,1.211,z))
+        # A row of ceramic shields runs along the existing 2.5 m flange.
+        for j in (-1,0,1):
+            q = p + FRONT * j*1.501
+            case.box(q-RIGHT*.274,(1.961,.039,1.481), "#455867" if j else "#354755")
+            case.box(q-RIGHT*1.18+UP*.029, (.102,.031,1.466),BRASS)
+            case.box(q-RIGHT*.889+UP*.031, (.376,.042,1.413), SEAL)
+            for sign in (-1,1):
+                fine.lathe(q + RIGHT*.52 + FRONT*.611*sign, [(.057,.018),(.057,.042)],BONE,6)
+            for i in range(-3,4):
+                fine.box(q-RIGHT*.887+UP*.062+FRONT*.171*i,(.354,.037,.043),BLUE,(0,.177,0))
+        for sign in (-1,1):
+            q = p+FRONT*sign*1.714
+            case.box(q+UP*.063,(.726,.119,.691),SEAL)
+            case.box(q+UP*.124,(.554,.129,.593),BLUE)
+            case.box(q+UP*.193,(.397,.023,.48),BRASS)
+            glow.box(q+UP*.172-RIGHT*.249,(.161,.084,.374),ICE)
+            for edge in (-1,1):
+                case.box(q+FRONT*.256*edge+UP*.194,(.691,.077,.067),BONE)
+            for j in (-1,0,1):
+                case.box(q+UP*.212+FRONT*.121*j,(.257,.034,.046),SEAL)
+        case.box(p+UP*.06,(.625,.085,1.227),BLUE)
+        for j in range(-4,5):
+            case.box(p + FRONT*.123*j + UP*.112,(.466,.062,.044),SEAL)

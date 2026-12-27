@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ResolvedQuality } from "./types";
+import { RoomClock } from "./roomTime";
+import { rollingGrousers, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LUNAR_ROVER, lunarHeight } from "./lunarTerrain";
 
 type Point = [number, number, number];
@@ -12,7 +14,7 @@ const finishes = {
   insulation: { color: "#b58a48", metalness: 0.62, roughness: 0.45 },
   solar: { color: "#142c4c", metalness: 0.3, roughness: 0.32 },
   rubber: { color: "#333735", metalness: 0.12, roughness: 0.93 },
-  optics: { color: "#87d3de", metalness: 0.3, roughness: 0.2, emissive: "#397782", emissiveIntensity: 0.2 }
+  optics: { color: "#87d3de", metalness: 0.3, roughness: 0.2, emissive: "#397782", emissiveIntensity: 2.76 }
 } as const;
 type Finish = keyof typeof finishes;
 
@@ -89,21 +91,36 @@ export function createRoverFittings(quality: ResolvedQuality) {
 }
 
 export function LunarSurveyRover({ quality, reducedMotion }: { quality: ResolvedQuality; reducedMotion: boolean }) {
+  const time = useContext(RoomClock);
   const dish = useRef<THREE.Group>(null);
+  const rover = useRef<THREE.Group>(null);
+  const point = useMemo(() => surveyPosition(surveyDistance(0), new THREE.Vector2()), []);
+  const roll = useMemo(() => ({ value: 0 }), []);
+  const grousers = useMemo(() => rollingGrousers(roll), [roll]);
   const fittings = useMemo(() => createRoverFittings(quality), [quality]);
   const profile = useMemo(() => Array.from({ length: 12 }, (_, i) => {
     const radius = i / 11 * 0.62;
     return new THREE.Vector2(radius, radius * radius * 0.48);
   }), []);
   useEffect(() => () => fittings.forEach(({ geometry }) => geometry.dispose()), [fittings]);
-  useFrame(({ clock }) => {
-    if (!reducedMotion && dish.current) dish.current.rotation.y = 0.3 + Math.sin(clock.elapsedTime * 0.035) * 0.25;
+  useFrame(() => {
+    if (!rover.current) return;
+    const distance = surveyDistance(time.value);
+    surveyPosition(distance, point);
+    rover.current.position.x = point.x;
+    rover.current.position.z = point.y;
+    const angle = roll.value = distance / (.42 * LUNAR_ROVER.scale);
+    for (const part of rover.current.children) {
+      if (part.name === "Rover tire") part.rotation.x = angle;
+    }
+    if (!reducedMotion && dish.current) dish.current.rotation.y = .3 + Math.sin(time.value * .195) * .63;
   });
-  return <group name="Lunar survey rover"
-    position={[LUNAR_ROVER.x, lunarHeight(LUNAR_ROVER.x, LUNAR_ROVER.z) + 0.043, LUNAR_ROVER.z]}
+  return <group ref={rover} name="Lunar survey rover"
+    position={[point.x, lunarHeight(point.x, point.y) + 0.043, point.y]}
     rotation-y={LUNAR_ROVER.yaw} scale={LUNAR_ROVER.scale}>
     {fittings.map(({ finish, geometry }) => <mesh key={finish} name={`Rover ${finish} fittings`} geometry={geometry}>
-      <meshStandardMaterial {...finishes[finish]} envMapIntensity={0.25} />
+      <meshStandardMaterial {...finishes[finish]} envMapIntensity={0.25}
+        {...(finish === "rubber" ? { onBeforeCompile: grousers } : {})} />
     </mesh>)}
     {[-1.08, 1.08].flatMap((x) => [-0.68, 0.68].map((z) => <mesh key={`${x}-${z}`} name="Rover tire" position={[x, 0.38, z]} rotation-z={Math.PI / 2}>
       <cylinderGeometry args={[0.42, 0.42, 0.28, 24]} />

@@ -145,6 +145,7 @@ def furnish(w):
     for y in (0.43, 1.16, 5.69, 6.48):
         paint.box((6.28, y, 10.684), (4.32, 0.126, 0.26), BLUE)
     mosaic(w)
+    harbor(w)
 
 
 def mosaic(w):
@@ -206,3 +207,116 @@ def mosaic(w):
                     )
                 ]
                 tile.rail(path, 0.046, 0.009, BLUE, UP)
+
+
+def harbor(w):
+    """A working quay on each side, with an uninterrupted central channel."""
+    stone = w.batch("Quay ashlar", rough=0.85, bevel=0.014)
+    wood = w.batch("Salt worn landing", rough=0.76)
+    cargo = w.batch("Amphorae in transit", rough=0.73)
+    cord = w.batch("Lashings and water jars", rough=0.86, detail=True)
+    sand = Random(175)
+    pale = ["#dec499", "#cfb58d", "#dcc196", "#e2c59a", "#c4a77f"]
+    timber = ["#855638", "#91603f", "#734426", "#774929", "#a37550"]
+    # Blocks below the high-water mark darken and the footing steps out.
+    for sign, edge, end in [(-1, 8.4, -20.8), (1, 8.95, -22.8)]:
+        length, width = -10.8 - end, 16
+        mid = sign * (edge + width / 2)
+        stone.box((mid, -0.74, end + length / 2), (width, 1.6, length), "#8d7457")
+        for course, dye in enumerate(["#625c48", "#897552", "#ae8d65", "#c6a67d"]):
+            offset = 0.04 * (4 - course)
+            y = -1.335 + 0.39 * course
+            count = (7 if sign < 0 else 8) + course % 2
+            for k in range(count):
+                stone.box(
+                    (sign * (edge - offset), y, end + (k + 0.5) * length / count),
+                    (0.52, 0.386, length / count - 0.013), dye if course < 3 else sand.choice(pale)
+                )
+            stone.box((mid, y, end - offset), (width, 0.386, 0.43), dye)
+        for j in range(round(length)):
+            z = end + 0.5 + j
+            stone.box((sign * (edge + 0.04), 0.148, z), (1.05, 0.228, 0.993), sand.choice(pale))
+            for i in range(8):
+                stone.box((sign * (edge + 1.54 + i * 1.94), 0.14, z), (1.933, 0.224, 0.993), sand.choice(pale))
+        for j in range(3):
+            x, z = sign * edge, end + 0.68 + j * 3.71
+            stone.lathe((x, 0.26, z), [(0.24, 0), (0.23, 0.1), (0.14, 0.16), (0.14, 0.43),
+                                          (0.21, 0.46), (0.21, 0.54), (0.16, 0.59)], "#a7845b", 12)
+            for k in range(3):
+                cord.band((x, 0.44 + 0.042 * k, z), 0.151, 0.026, 0.039, "#8d5b2a", 12)
+
+        # Shipping jars with long necks, ear handles and a timber transport cradle.
+        for x, z, n in [(edge + 1.1, end + 1.65, 4), (edge + 3.76, end + 6.45, 3)]:
+            for flank in (-1, 1):
+                wood.box((sign * x + 0.23 * flank, 0.362, z), (0.067, 0.214, 0.524 * n), "#71452b")
+            for k in range(n):
+                p = Vector((sign * x, 0.282, z + (k - (n - 1) / 2) * 0.52))
+                color = sand.choice(["#be6038", "#aa4c2f", "#e19a59", "#cb7040"])
+                cargo.lathe(p, [(0.053, 0), (0.155, 0.175), (0.235, 0.485), (0.214, 0.598),
+                                (0.076, 0.676), (0.077, 0.852), (0.105, 0.867), (0.104, 0.91)], color, 12)
+                cargo.band(p + UP * 0.509, 0.238, 0.014, 0.07, "#603226", 12)
+                cord.lathe(p, [(0.071, 0.906), (0.065, 0.954)], "#614439", 8)
+                for d in (-1, 1):
+                    cargo.tube([p + Vector((0.176*d, 0.597, 0)), p + Vector((0.224*d, 0.772, 0)),
+                                p + Vector((0.155*d, 0.853, 0)), p + Vector((0.065*d, 0.826, 0))], 0.024, color, sides=5)
+
+    # Stepped access from the west quay to a low timber jetty.
+    for k in range(5):
+        stone.box((-7.74 + k * 0.326, -0.69 - 0.061 * k, -20.0),
+                  (0.333, 1.62 - 0.122 * k, 2.1), pale[k])
+    for j in range(18):
+        wood.box((-6.235 + j * 0.221, -0.524, -20.0),
+                 (0.212, 0.142, 2.07 + sand.uniform(-0.06, 0.06)), sand.choice(timber))
+    for z in (-20.83, -19.17):
+        wood.box((-4.414, -0.691, z), (4.16, 0.21, 0.181), "#663e28")
+        for x in (-6.05, -4.42, -2.68):
+            wood.lathe((x, 0, z), [(0.155, -1.61), (0.148, -0.87), (0.126, 0.23), (0.1, 0.255)], "#613923", 11)
+            wood.band((x, -0.194, z), 0.14, 0.03, 0.147, "#c19050", 11)
+            for j in range(4):
+                cord.band((x, -0.24 + 0.039 * j, z), 0.155, 0.017, 0.023, "#926637", 13)
+    for i in range(6):
+        r = 0.145 + i * 0.039
+        cord.tube([(-3.71 + r*cos(j*tau/20), -0.423, -19.88 + r*sin(j*tau/20)) for j in range(20)],
+                  0.018, "#d4ad6b", UP, 6, True)
+    date_palms(w)
+
+
+def date_palms(w):
+    """The midribs carry folded, tapered leaflets, in alternating spirals."""
+    trunk = w.batch("Fibrous palm bark", rough=0.94)
+    crown = w.batch("Quayside fronds", rough=0.83)
+    rand = Random(9)
+    for x, z, h, lean in [(-10.3, -15.9, 5.55, 0.83), (-12.6, -18.3, 4.06, -0.43),
+                          (11.1, -18.3, 5.1, -0.66), (13.6, -19.6, 6.23, 0.18)]:
+        base = Vector((x, 0.252, z))
+        trunk.lathe(base, [(0.97, 0), (0.86, 0.23), (0.88, 0.33), (0.78, 0.352)], "#cfa87b", 18)
+        trunk.lathe(base, [(0.72, 0.351), (0.718, 0.362)], "#715338", 18)
+        def stem(t):
+            return base + Vector((lean * t * (2 - t), h * t, 0.23 * t * t))
+        for i in range(23):
+            t = i / 23
+            axis = stem(t + 1/23) - stem(t)
+            r = 0.22 - 0.071 * sin(t * pi)
+            trunk.lathe(stem(t), [(r, -0.02), (r + 0.03, axis.length * 0.78), (r, axis.length)],
+                        rand.choice(["#906442", "#684731", "#7c5938", "#9c7150"]), 9, axis)
+        for j in range(17):
+            a, t = 2.4 * j + x, j / 17
+            d = Vector((cos(a), 0, sin(a)))
+            across = d.cross(UP)
+            length = (2.6 - t**3 * 1.47) * rand.uniform(0.82, 1.13)
+            rise = (0.77 + t * 1.65) * length**0.4
+            def spine(u):
+                return stem(1) + d * (length * u) + UP * (rise * u - (2.22 - t * 0.75) * u**2)
+            crown.tube([spine(i / 7) for i in range(8)], 0.024, "#95823f", across, sides=4)
+            colors = (["#938144", "#807034", "#71632d"] if j < 3 else
+                      ["#648139", "#4a672d", "#526d2d", "#818c36", "#758d3c"])
+            for sign in (-1, 1):
+                for k in range(14):
+                    u = 0.06 + k * 0.063 + 0.009 * sign
+                    size = (0.148 + 0.335 * sin(pi * u)) * rand.uniform(0.86, 1.15)
+                    tip = spine(u + 0.11) + (across * sign - UP * rand.uniform(0.54, 1.06)) * size
+                    ridge = (spine(u) + tip) / 2 + UP * 0.07
+                    # A closed wedge reads correctly from the water and from the loggia.
+                    crown.add([spine(u), spine(u + 0.073), tip, ridge, ridge - UP * 0.018],
+                              [(0, 1, 3), (1, 2, 3), (2, 0, 3), (1, 0, 4), (2, 1, 4), (0, 2, 4)],
+                              rand.choice(colors))

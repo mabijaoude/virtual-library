@@ -1,3 +1,5 @@
+import { atmosphere } from "./atmosphere";
+
 // Sample a continuous celestial sphere. Project the dust lane onto a tangent
 // plane only inside its forward hemisphere, so neither side wall reveals a seam.
 export const skyVertex = `
@@ -61,25 +63,96 @@ export const cloudVertex = `
   }
 `;
 
+const sunlight = `
+  const vec3 starDirection = vec3(-.66,.63,.42);
+  float ringBands(float radius) {
+    float p = (radius-22.)/8.;
+    float edges = smoothstep(-.015,.07,p) * (1.-smoothstep(.93,1.008,p));
+    float gap = smoothstep(.022,.05,abs(p-.57));
+    float span = fwidth(p);
+    float wave = .61 + .26 * sin(p*118.) * (1. - smoothstep(.012,.038,span))
+                     + .095 * sin(p*257.) * (1. - smoothstep(.006,.019,span));
+    return gap*edges*(.39+.43*wave);
+  }
+`;
+
 export const cloudSurface = `
+  ${sunlight}
+  uniform vec3 satellite;
   uniform sampler2D bands;
   uniform float drift;
   varying vec2 st;
   varying vec3 n, eye;
   void main() {
     vec3 normal = normalize(n);
-    vec3 sun = normalize(vec3(-.66,.63,.42));
+    vec3 sun = normalize(starDirection);
     float diffuse = dot(normal, sun);
     float rim = pow(1. - max(0.,dot(normal,normalize(eye))), 3.);
     vec2 uv = vec2(fract(st.x + drift), st.y);
-    uv.y += .006 * sin(uv.x*37. + uv.y*42.) + .0018 * sin(uv.x*113. - uv.y*71.);
+    uv.x += .003 * sin(uv.y * 32. - drift*7.);
+    uv.y += .006 * sin(uv.x*37.69911 + uv.y*42.) + .0018 * sin(uv.x*113.0973 - uv.y*71.);
+    // A pale, winding storm stays on the same rotating latitude.
+    vec2 vortex = vec2(fract(uv.x-.715+.5)-.5,uv.y-.53)*vec2(21.,42.);
+    float spot = length(vortex);
+    float curl = sin(spot*13. - 23.*drift + vortex.x*4.);
+    uv.y += (.0055*curl + .017*vortex.x)*exp(-spot*spot);
+    uv.x = fract(uv.x);
     vec3 color = texture2D(bands, uv).rgb;
+    color = mix(color,vec3(.66,.51,.325)*(.86+.19*curl),.55*(1.-smoothstep(.24,1.05,spot)));
     float latitude = abs(normal.y);
     color *= mix(vec3(.43,.67,.93),vec3(1.25,1.1,.92),smoothstep(.18,.84,latitude));
     float day = smoothstep(-.1,.18,diffuse);
     vec3 surface = color * (.035 + 1.32 * max(0.,diffuse)) * (.3 + .7*day);
+    vec3 p = normal*18.;
+    float crossing = -p.y/sun.y;
+    float dusk = ringBands(length(p + sun*crossing))*step(0.,crossing);
+    vec3 delta = satellite - p;
+    float eclipse = 1. - smoothstep(1.52,2.74,length(delta - sun*max(0.,dot(delta,sun))));
+    surface *= (1.-.81*dusk)*(1.-.89*eclipse);
     surface += vec3(.08,.36,.71)*rim*(.2+day);
     gl_FragColor = vec4(surface, 1.);
+    #include <colorspace_fragment>
+  }
+`;
+
+export const ringVertex = `
+  varying vec3 sheet;
+  void main() {
+    sheet = vec3(position.x,0.,position.y);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  }
+`;
+
+export const ringSurface = `
+  ${sunlight}
+  varying vec3 sheet;
+  void main() {
+    vec3 sun = normalize(starDirection);
+    float radius = length(sheet);
+    float light = smoothstep(17.42,18.47,length(sheet + sun*max(0.,-dot(sheet,sun))));
+    float ice = ringBands(radius);
+    vec3 cool = vec3(.214,.262,.361), warm = vec3(.681,.54,.371);
+    vec3 color = mix(cool,warm,smoothstep(22.,30.,radius)) * (.28+ice) * (.067+.94*light);
+    gl_FragColor = vec4(color,ice);
+    #include <colorspace_fragment>
+  }
+`;
+
+export const satelliteSurface = `
+  ${atmosphere}
+  ${sunlight}
+  varying vec3 n, eye;
+  uniform vec3 satellite;
+  void main() {
+    vec3 p = normalize(n);
+    vec3 sun = normalize(starDirection);
+    vec2 rock = p.xy*3.16 + p.z*vec2(1.42,2.71);
+    float crater = billows(rock*1.9);
+    float shadow = smoothstep(17.,19.,length(satellite+sun*max(0.,-dot(satellite,sun))));
+    float diffuse = max(0.,dot(p,sun));
+    vec3 surface = mix(vec3(.19,.171,.148),vec3(.78,.715,.65),crater);
+    surface *= vec3(.017,.029,.062) + diffuse * shadow;
+    gl_FragColor = vec4(surface,1.);
     #include <colorspace_fragment>
   }
 `;

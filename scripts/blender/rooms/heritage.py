@@ -1,5 +1,6 @@
 """A Georgian chimneypiece, glazed transoms and a metalwork gallery."""
 
+import math
 from math import cos, pi, sin, tau
 from random import Random
 
@@ -98,8 +99,8 @@ def furnish(w):
         brass.box((j * 0.14, 2.69, -9.029), (0.091, 0.091, 0.034), GOLD, (0, 0, pi / 4))
     for j in range(-19, 20):
         stone.box((j * 0.12, 2.965, -8.958), (0.081, 0.146, 0.137), BONE)
-    # The grate supports the runtime logs. Brass fender and turned andirons
-    # stand forward of the fire plane to keep the hearth legible in profile.
+    # The grate supports the split elm logs. Brass fender and turned andirons
+    # stand forward of the firebox to keep the hearth legible in profile.
     for y in (0.39, 0.55, 0.702):
         brass.box((0, y, -9.29), (2.09, 0.059, 0.064), IRON)
     for i in range(-5, 6):
@@ -154,6 +155,8 @@ def furnish(w):
         brass.box((j * 0.525, 6.655, -10.38), (0.34, 0.34, 0.32), GOLD, (0, 0, pi / 4))
     gallery(joinery, brass, detail)
     textiles(w)
+    club_chairs(w)
+    fireside(w)
 
 
 def gallery(wood, brass, detail):
@@ -284,3 +287,171 @@ def textiles(w):
         UP,
         True,
     )
+
+
+def club_chairs(w):
+    """A pair of buttoned library armchairs on turned mahogany frames."""
+    hide = w.batch("Bottle green hide", .035, .58, smooth=True)
+    frame = w.batch("Mahogany chair frames", .05, .51)
+    trim = w.batch("Welt and studs", .33, .42)
+    pins = w.batch("Nailhead trim", .42, .34, detail=True)
+    dark, green, piping = "#10312b", "#265747", "#173d35"
+    for side in (-1, 1):
+        a = pi + side*.2
+        base = Vector((1.8*side, 0, 2.45))
+        right = Vector((cos(a),0,-sin(a)))
+        front = Vector((sin(a),0,cos(a)))
+        def at(x,y,z):
+            return base + x*right + y*UP + z*front
+
+        # Turned feet and the four rails carry the weight of the seat.
+        for sign in (-1,1):
+            for z in (-.362,.344):
+                c = at(sign*.503,0,z)
+                frame.lathe(c,[(.051,.037),(.064,.089),(.05,.132),(.081,.229),(.065,.266),
+                               (.066,.329),(.083,.35),(.078,.471)],OAK,16)
+                trim.lathe(c,[(.06,.022),(.063,.056)],GOLD,12)
+                trim.band(c+UP*.299,.068,.009,.028,GOLD,12)
+            frame.box(at(sign*.517,.39,0),(.115,.144,.87),WALNUT,(0,a,0))
+            frame.box(at(0,.39,sign*.387),(1.117,.157,.091),OAK,(0,a,0))
+            frame.box(at(0,.428,sign*.432),(1.106,.022,.02),REED,(0,a,0))
+            # Rolled grips and the shoulder of each arm join the back rail.
+            c = at(sign*.592,0,.285)
+            frame.lathe(c,[(.064,.415),(.067,.513),(.045,.557),(.041,.74),
+                           (.058,.766),(.061,.821),(.048,.872)],OAK,16)
+            trim.band(c+UP*.738,.047,.012,.026,GOLD,12)
+            frame.beam(at(sign*.534,.37,.268),c+UP*.565,.09,.117,OAK,front)
+            frame.tube([at(sign*.592,y,z) for y,z in ((.76,-.352),(.828,-.319),
+                        (.871,-.233),(.879,.186),(.869,.337),(.857,.388),(.833,.419))],.058,OAK,right,12)
+            hide.lathe(at(sign*.592,.906,.034),[(.056,-.308),(.083,-.278),(.087,.232),(.073,.291),(.052,.303)],
+                       green,16,front)
+            for z in (-.234,.304):
+                trim.band(at(sign*.592,.906,z),.084,.011,.013,piping,16,front)
+            frame.tube([at(sign*.532,y,z) for y,z in ((.355,-.353),(.65,-.357),
+                        (.959,-.369),(1.32,-.389),(1.479,-.399))],.062,OAK,right,12)
+
+        # The cushion is fuller through the middle and rolls into a piped edge.
+        def contour(u,y):
+            ring=[]
+            for k in range(40):
+                t = tau*k/40
+                x = .57*u*math.copysign(abs(cos(t))**.39,cos(t))
+                z = .441*u*math.copysign(abs(sin(t))**.43,sin(t))
+                ring.append(at(x,y,z+.018))
+            return ring
+        hide.loft([contour(u,y) for u,y in ((.85,.445),(.981,.468),(1.,.53),
+                  (.996,.581),(.953,.625),(.814,.652),(.62,.665),(.25,.66))],green)
+        for h in (.505,.596):
+            trim.tube(contour(1.,h),.009,piping,UP,6,True)
+
+        # Staggered dimples are modeled into the leather. The stud grid is
+        # shared with the fasteners so no button sits above its depression.
+        buttons = [(.206*i, .85 + row*.213) for row in range(3)
+                   for i in ([-1.5,-.5,.5,1.5] if row%2 else [-2,-1,0,1,2])]
+        def face(x,y):
+            d = min(((x-u)/.092)**2 + ((y-v)/.089)**2 for u,v in buttons)
+            return -.283 - .093*(y-1.) + .241*x*x - .061*math.exp(-2.41*d) - .029*math.exp(-.56*d)
+        profiles=[]
+        for i in range(33):
+            t=i/32
+            y=.563+.929*t
+            u=.548 + .045*sin(t*pi) - .051*(max(0.,t-.875)*8)**2
+            def top(x): return y+.07*t**4*(1.-(x/u)**2)
+            row=[]
+            for j in range(41):
+                x = u*(j/20-1)
+                row.append(at(x,top(x),face(x,top(x)) - .024*abs(x/u)**12))
+            row.extend([at(u+.02,y,-.389-(y-1)*.085),at(u,y,-.463-(y-1)*.085)])
+            row.extend([at(u*j/10,top(u*j/10),-.525-.093*(y-1)+.017*(j/10)**2) for j in range(9,-11,-1)])
+            row.append(at(-u-.02,y,-.389-(y-1)*.085))
+            profiles.append(row)
+        hide.loft(profiles,green)
+        for x,y in buttons:
+            trim.lathe(at(x,y,face(x,y)),[(.025,-.014),(.028,.023),(.019,.044)],dark,10,front)
+        for edge in (0,40,42,62):
+            trim.tube([row[edge] for row in profiles],.012,piping,right,6)
+        for edge in (0,40):
+            for i in range(3,33,2):
+                pins.lathe(profiles[i][edge],[(.013,-.006),(.012,.015),(.005,.019)],GOLD,8,front)
+        frame.tube([p+UP*.017 for p in profiles[-1][:41]],.032,OAK,front,8)
+        trim.tube([p+UP*.007 for p in profiles[-1][42:63]],.017,piping,front,8)
+
+
+def fireside(w):
+    writing = w.batch("Writers cabinet", .054, .51)
+    bronze = w.batch("Desk instruments", .59, .27)
+    glass = w.batch("Ink bottle", .15, .16)
+    fine = w.batch("Pen nib", .32, .47, detail=True)
+    # Tenoned end rails join the two turned legs and support the brass
+    # cross-stretcher. Ferrules protect the legs where they meet the rug.
+    for x in (-1,1):
+        writing.box((x,.299,1.2), (.104,.124,.857), OAK)
+        bronze.box((x,.299,1.2), (.153,.141,.143), GOLD)
+        for z in (.77,1.63):
+            for h,r in ((.064,.124),(.217,.117),(.433,.119),(.552,.153)):
+                bronze.band((x,h,z),r,.015,.029,GOLD,16)
+    for s in (-1,1):
+        writing.box((0,.783,1.2+s*.433),(2.049,.113,.042),REED)
+        for x in (-.51,.51):
+            bronze.lathe((x,.773,1.2+s*.454),[(.036,0),(.024,.018),(.017,.037),(.028,.049)], GOLD,12,FRONT*s)
+
+    # Rest the pen in its walnut tray and the round spectacles on the
+    # existing sheet. Real folded temples support the rims a few mm above it.
+    writing.box((-.615,.984,1.2),(.479,.039,.343), WALNUT)
+    for z in (1.035,1.368):
+        bronze.box((-.615,1.008,z),(.483,.018,.012),GOLD)
+    for x in (-.84,-.39):
+        bronze.box((x,1.008,1.2),(.014,.018,.322),GOLD)
+    center = Vector((-.709,1.0,1.132))
+    bronze.lathe(center,[(.088,0),(.097,.021),(.093,.038)],GOLD,12)
+    glass.lathe(center,[(.076,.024),(.078,.118),(.048,.135),(.042,.163)],"#102335",8)
+    bronze.lathe(center,[(.054,.151),(.058,.168),(.045,.194),(.024,.197)],LIGHT,16)
+    for sign in (-1,1):
+        bronze.box((-.616+sign*.116,1.02,1.305),(.022,.031,.084),GOLD)
+    pen=Vector((-.657,1.051,1.305))
+    writing.lathe(pen,[(.008,-.167),(.019,-.152),(.015,.105),(.011,.158)],"#1b2523",12,RIGHT)
+    bronze.lathe(pen,[(.012,.141),(.014,.158),(.012,.182),(.002,.224)],LIGHT,12,RIGHT)
+    for i in (-.141,-.12,.097,.13):
+        fine.band(pen + RIGHT*i,.018,.004,.008,LIGHT,12,RIGHT)
+    for sign in (-1,1):
+        c = Vector((.561+sign*.077,1.001,1.213))
+        bronze.band(c,.063,.006,.011,GOLD,24)
+        bronze.tube([c+RIGHT*.064*sign, c+RIGHT*.072*sign-FRONT*.022-UP*.013,
+                    c-RIGHT*.078*sign-FRONT*.081-UP*.017,c-RIGHT*.101*sign-FRONT*.07-UP*.017],
+                    .004,GOLD,UP,6)
+    bronze.tube([(.545,1.0,1.2),(.561,1.009,1.19),(.577,1,1.2)],.005,GOLD,UP,8)
+
+    # Rough split billets nested on the wrought iron supports. The hot bed
+    # shines through the gaps and the grate bars stay in front of the fire.
+    bark = w.batch("Charred elm", .038, .972)
+    hot = w.batch("Ember bed", .018, .73, glow=("#fe4812", 1.48))
+    rng = Random(1871)
+    for pos,length,r,slope in [((0,.798,-9.565),1.812,.093,.008),
+                               ((-.038,.792,-9.394),1.729,.091,-.006),
+                               ((.061,.934,-9.479),1.38,.082,.026)]:
+        c = Vector(pos)
+        ripples=[rng.uniform(.92,1.048) for _ in range(14)]
+        rings=[]
+        for j in range(20):
+            x = length*(j/19-.5)
+            ring=[]
+            for i in range(14):
+                t=tau*i/14
+                f=r*ripples[i]*rng.uniform(.971,1.054)
+                ring.append(c+Vector((x, slope*x+f*cos(t),f*sin(t))))
+            rings.append(ring)
+        bark.loft(rings,"#392520")
+        for j in (0,-1):
+            end = c + (1 if j else -1)*length*.5*Vector((1,slope,0))
+            bark.lathe(end,[(r*.82,-.006),(r*.78,.006)],"#7c5740",14,RIGHT)
+        for i in (0,1,2,3):
+            path = [rings[j][i].lerp(rings[j][i+1], .24 + .127*sin(1.68*j+i*2.11) + .081*cos(2.88*j+1.1*i))
+                    for j in range(rng.randint(0,4),rng.randint(14,19))]
+            hot.tube(path,rng.uniform(.0017,.004),GOLD,UP,5)
+    bark.box((0,.376,-9.469),(1.825,.211,.309),"#261d1b")
+    for row in range(3):
+        for k in range(14):
+            x,y,z = (k-6.5)*.127, .51+rng.uniform(-.041,.056), -9.586+row*.112
+            angle = rng.uniform(-.45,.45)
+            lump = hot if rng.random()<.76 else bark
+            lump.box((x,y,z),(.144,rng.uniform(.103,.197),.131),rng.choice([REED,IRON,GOLD]),(.1,angle,angle*.5))

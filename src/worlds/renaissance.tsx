@@ -1,5 +1,6 @@
 import { AssetWorld } from "./AssetWorld";
 import { RenaissanceGarden } from "./RenaissanceGarden";
+import { gardenSurfaces } from "./gardenBreeze";
 import { RenaissanceGallery } from "./RenaissanceGallery";
 import { RenaissanceFountain } from "./RenaissanceFountain";
 import { getWorld } from "./registry";
@@ -12,7 +13,7 @@ export default function RenaissanceWorld(props: WorldEnvironmentProps) {
     <RenaissanceGarden quality={props.quality} backplateUrl={world.assets.backplate!} />
     <RenaissanceGallery />
   </>;
-  return <AssetWorld world={world} {...props} exterior={exterior}>
+  return <AssetWorld world={world} surfaces={gardenSurfaces} {...props} exterior={exterior}>
     <RenaissanceFountain reducedMotion={props.reducedMotion} />
   </AssetWorld>;
 }

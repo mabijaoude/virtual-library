@@ -17,6 +17,7 @@ const hooks = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
+  useContext: () => ({ value: 0 }),
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
   useLayoutEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); }
@@ -336,7 +337,7 @@ describe.each(["lite", "cinematic"] as const)("%s Renaissance garden and gallery
     }
   });
 
-  it("caps actual draw and triangle cost with one bounded ground decal batch and no added lights or motion", ({ task }) => {
+  it("caps actual draw and triangle cost with one bounded ground decal batch, no extra lights or independent clocks", ({ task }) => {
     const scene = mountGarden(quality);
     const rendered = sceneMeshes(scene.root);
     const triangles = rendered.reduce((total, mesh) => total + (mesh.geometry.index?.count

@@ -36,6 +36,7 @@ def furnish(w):
     for x, z in POTS:
         plant(x, z, flora, plaster, brass, detail)
     landscape(w, plaster, brass)
+    wind_garden(w)
 
 
 def ceiling(fins, ash, brass, plaster, led, fine):
@@ -396,7 +397,7 @@ def landscape(w, plaster, brass):
                 side = v.cross(UP) * 0.052
                 edge.prism([p, m + side, t, m - side], v * 0.012, FOREST[(k + j) % 5])
     # Pool end caps and precast path joints. The animated water and the
-    # cobalt sculpture use the same dimensions in ModernExterior.tsx.
+    # edging use the same dimensions in ModernExterior.tsx.
     for z in (-11.896, -25.509):
         plaster.box((0, 0.084, z), (5.241, 0.3, 0.229), LIME)
     for side in (-1, 1):
@@ -404,3 +405,60 @@ def landscape(w, plaster, brass):
             z = -11.404 - j * 1.787
             plaster.box((4.444 * side, -0.059, z), (3.527, 0.079, 1.754), LIME if j % 2 else "#c3bcb0")
             brass.box((2.894 * side, 0.003, z), (0.04, 0.04, 1.751), BRONZE)
+
+
+def wind_garden(w):
+    """Laminated, folded leaves turn on a stainless sleeve at the west pool walk."""
+    support = w.batch("Sculpture court", .06, .73, bevel=.019)
+    metal = w.batch("Rotor bearings", .61, .29)
+    vanes = w.batch("Cobalt folios", .3, .28)
+    fittings = w.batch("Gallery fittings", .32, .42, detail=True)
+    center = Vector((-4.73, 0, -15.2))
+    support.box(center + UP * .071, (1.63,.198,1.63), "#737571")
+    support.box(center + UP * .246, (1.57,.171,1.57), LIME)
+    metal.lathe(center, [(.46,.325),(.412,.385),(.251,.424),(.139,.49),(.139,2.984),
+                         (.148,3.031),(.114,3.092)], METAL, 32)
+    for i in range(8):
+        a = i * tau / 8
+        metal.lathe(center + Vector((.349*cos(a),.354,.349*sin(a))), [(.028,0),(.028,.053)], BRONZE, 6)
+    for y in (.481, 2.945):
+        metal.band(center + UP * y, .168,.078,.056, BRASS, 32)
+    for y in (.554,2.87):
+        vanes.band(center + UP * y,.178,.043,.086,"#20527e",32)
+    # Two tapered, twisted leaves on opposite sides of the axis. The dark
+    # return, silver leading edge and light inner facet stay part of the rotor.
+    for sign in (-1,1):
+        def foil(i,u,v,sign=sign):
+            t = i / 32
+            bow = sin(pi * t)
+            a = -1.07 + t * 2.28
+            radial = Vector((cos(a),0,sin(a))) * sign
+            cross = Vector((-sin(a),0,cos(a))) * sign
+            width = .106 + .426 * bow ** .64
+            arc = .156 + 1.032 * bow ** .913
+            return (center + UP*(.564 + 2.303*t + .115*u*bow) + radial*(arc + .251*width*(1-u*u) + v)
+                    + cross*width*u)
+        for left, right, color in [(-1,-.91, "#d0e2df"), (-.91,-.33, "#14508d"),
+                                    (-.33,.26, BLUE), (.26,.94, "#298ebd"), (.94,1,"#71c1d6")]:
+            rings = [[foil(i,u,v) for u,v in ((left,-.042),(left,.042),(right,.042),(right,-.042))]
+                     for i in range(33)]
+            vanes.loft(rings,color)
+    metal.lathe(center, [(.113,3.047),(.087,3.103),(.039,3.132)], BRASS, 24)
+    # Carry the entire glazed pavilion, including the part beyond the east
+    # edge of the main paving. Four columns meet the existing canopy soffit.
+    support.box((12.62,-.37,-29.5), (16.72,.597,8.12), "#aaa89d")
+    support.box((12.62,.03,-29.5), (16.59,.226,7.91), "#c4bcaa")
+    for x in (5.81,19.21):
+        for z in (-26.72,-32.28):
+            metal.box((x,1.519,z), (.169,2.804,.169), METAL)
+    # Low teak seats on the raised planter plinths. Bronze brackets connect
+    # every slat to the stone below and shadow gaps break up the solid edge.
+    for s in (-1,1):
+        for k in range(5):
+            support.box((s * (6.557 + .139*k), .862,-18.711), (.124,.088,2.365), OAK[2 + (k % 3)])
+        for z in (-19.623,-17.796):
+            metal.box((s*6.82,.646,z),(.55,.39,.139),METAL)
+            fittings.box((s*6.82,.819,z),(.749,.049,.21),BRONZE)
+    for z in (-11.85,-25.55):
+        for k in range(-9,10):
+            fittings.box((k*.251,.236,z),(.204,.009,.053),"#717873")

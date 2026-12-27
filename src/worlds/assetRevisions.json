@@ -1,25 +1,25 @@
 {
   "startup": "20260819-webp-startup",
   "assets": {
-    "heritage": "20261226-carved-hearth",
-    "gothic": "20261226-starter-sightline-vaults",
-    "modern": "20261226-skylight-anchors",
-    "renaissance": "20261226-maiolica-loggia",
-    "deco": "20261226-champagne-salon",
-    "foundry": "20261226-ironworks-signal-mural-anchors",
-    "lunar": "20261226-polar-station",
-    "arkship": "20261226-aisle-lighting-transit-circle",
-    "alexandria": "20261226-ceremonial-doorway-lotus"
+    "heritage": "20261227-fireside",
+    "gothic": "20261227-starter-sightline-scriptorium",
+    "modern": "20261227-kinetic-garden",
+    "renaissance": "20261227-vine-terrace",
+    "deco": "20261227-opal-salon",
+    "foundry": "20261227-rolling-mill",
+    "lunar": "20261227-survey-traverse",
+    "arkship": "20261227-aisle-lighting-tender-pass",
+    "alexandria": "20261227-working-quays"
   },
   "previews": {
-    "heritage": "20261226-fireside-gallery",
-    "gothic": "20261226-ribbed-nave",
-    "modern": "20261226-daylight-court",
-    "renaissance": "20261226-court-of-letters",
-    "deco": "20261226-metropolitan-crown",
-    "foundry": "20261226-aether-mill",
-    "lunar": "20261226-polar-station",
-    "arkship": "20261226-transit-circle",
-    "alexandria": "20261226-harbor-loggia"
+    "heritage": "20261227-fireside",
+    "gothic": "20261227-starter-sightline-scriptorium",
+    "modern": "20261227-kinetic-garden",
+    "renaissance": "20261227-vine-terrace",
+    "deco": "20261227-opal-salon",
+    "foundry": "20261227-rolling-mill",
+    "lunar": "20261227-survey-traverse",
+    "arkship": "20261227-aisle-lighting-tender-pass",
+    "alexandria": "20261227-working-quays"
   }
 }

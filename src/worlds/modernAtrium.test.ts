@@ -98,7 +98,7 @@ function sky() {
 // This guards numerical seams without pretending to execute or validate GPU
 // shading. Browser captures own colour blending and shader compilation.
 function skyProjection(shader: string) {
-  const statements = shader.split("\n").map((line) => line.trim())
+  const statements = shader.slice(shader.indexOf("void main()")).split("\n").map((line) => line.trim())
     .filter((line) => /^float\s+\w+\s*=/.test(line) || /^photograph\s*\*=/.test(line));
   expect(statements.length).toBeGreaterThanOrEqual(5);
   const sample = shader.match(/vec3 campus\s*=\s*texture2D\(sourceMap,\s*clamp\(vec2\(([^,]+),\s*([^\)]+)\)/);

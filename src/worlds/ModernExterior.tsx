@@ -1,7 +1,12 @@
-import { useFrame, useLoader } from "@react-three/fiber";
+import { useLoader } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useMemo } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { atmosphere } from "./atmosphere";
+import { CAMPUS_LAYER } from "./campus";
+import { RoomClock } from "./roomTime";
+import { CoastalFlight } from "./CoastalFlight";
+import { createPool } from "./reflectingPool";
 import { InstancedBoxes } from "./shared";
 import type { ResolvedQuality } from "./types";
 
@@ -11,7 +16,7 @@ type Props = {
   backplateUrl: string;
 };
 
-export function ModernMuseumExterior({ quality, reducedMotion, backplateUrl }: Props) {
+export function ModernMuseumExterior({ quality, backplateUrl }: Props) {
   const backdrop = useLoader(THREE.TextureLoader, backplateUrl);
   useEffect(() => {
     backdrop.colorSpace = THREE.SRGBColorSpace;
@@ -23,22 +28,36 @@ export function ModernMuseumExterior({ quality, reducedMotion, backplateUrl }: P
 
   return (
     <group name="Modern museum campus exterior" userData={{ exteriorMode: "museum-campus-diorama" }}>
-      <CampusCyclorama backdrop={backdrop} />
       <MuseumGlazing quality={quality} />
       {quality !== "cinematic" && <AtriumSunlight />}
-      <MuseumTerrace quality={quality} reducedMotion={reducedMotion} />
-      <hemisphereLight color="#eaf6ff" groundColor="#7f8b79" intensity={quality === "lite" ? 0.2 : 0.28} />
-      <directionalLight position={[-18, 24, 12]} color="#fff3d5" intensity={quality === "cinematic" ? 0.82 : 0.62} castShadow={false} />
+      <ReflectingPool quality={quality} />
+      <ReflectedCampus quality={quality} backdrop={backdrop} />
     </group>
   );
 }
 
+function ReflectedCampus({ quality, backdrop }: { quality: ResolvedQuality; backdrop: THREE.Texture }) {
+  const campus = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    campus.current?.traverse(object => object.layers.enable(CAMPUS_LAYER));
+  }, [quality]);
+  return <group ref={campus}>
+    <CampusCyclorama backdrop={backdrop} />
+    <MuseumTerrace quality={quality} />
+    <CoastalFlight center={[0, 12.6, -11.5]} radius={[21, 18.2]} count={5} size={.82} speed={8.8} />
+    <hemisphereLight color="#eaf6ff" groundColor="#7f8b79" intensity={quality === "lite" ? 0.2 : 0.28} />
+    <directionalLight position={[-18, 24, 12]} color="#fff3d5" intensity={quality === "cinematic" ? 1.07 : .88} castShadow={false} />
+  </group>;
+}
+
 export function CampusCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
+  const clock = useContext(RoomClock);
   const material = useMemo(() => new THREE.ShaderMaterial({
     uniforms: {
+      clock,
       sourceMap: { value: backdrop },
       tint: { value: new THREE.Color("#d8e0df") },
-      zenith: { value: new THREE.Color("#95b9cf") }
+      zenith: { value: new THREE.Color("#639ac4") }
     },
     vertexShader: `
       varying vec3 skyDirection;
@@ -51,7 +70,19 @@ export function CampusCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
       uniform sampler2D sourceMap;
       uniform vec3 tint;
       uniform vec3 zenith;
+      uniform float clock;
       varying vec3 skyDirection;
+      ${atmosphere}
+      vec3 cirrus(vec3 d, vec3 blue) {
+        if (d.y < .21) return blue;
+        vec2 field = d.xz / d.y;
+        vec2 winds = vec2(field.x + .32*field.y, field.y - .32*field.x) * vec2(1.94,5.62);
+        winds -= clock * vec2(.033,.012);
+        winds.y += .77 * sin(winds.x * .93 - .031*clock);
+        float high = billows(winds + vec2(1.85, 2.31));
+        float veil = smoothstep(.36,.78, high) * smoothstep(.21,.6,d.y);
+        return mix(blue, vec3(1.04, 1.06, 1.07), .73 * veil);
+      }
       void main() {
         vec3 d = normalize(skyDirection);
         float azimuth = length(d.xz) < 0.001 ? 3.14159265 : mod(atan(d.x, d.z) + 6.2831853, 6.2831853);
@@ -59,6 +90,7 @@ export function CampusCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
         float v = (62.0 * d.y / max(length(d.xz), 0.001) - 11.5) / 54.0 + 0.5;
         vec3 horizon = texture2D(sourceMap, vec2(0.5, 0.98)).rgb * tint;
         vec3 sky = mix(horizon, zenith, smoothstep(0.08, 0.95, max(d.y, 0.0)));
+        sky = cirrus(d, sky);
         vec3 campus = texture2D(sourceMap, clamp(vec2(1.0 - u, v), 0.002, 0.998)).rgb * tint;
         // Fade the photograph inside its borders. The closed sky continues
         // over the entire roof and behind the room without a rim or seam.
@@ -70,10 +102,10 @@ export function CampusCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
       }
     `,
     side: THREE.BackSide, depthWrite: false, fog: false
-  }), [backdrop]);
+  }), [backdrop, clock]);
   useEffect(() => () => material.dispose(), [material]);
   return (
-    <mesh name="Continuous campus sky" renderOrder={-5} raycast={() => null}>
+    <mesh name="Continuous campus sky" renderOrder={2} raycast={() => null}>
       <sphereGeometry args={[80, 64, 32]} />
       <primitive object={material} attach="material" />
     </mesh>
@@ -164,7 +196,7 @@ function AtriumSunlight() {
   </mesh>;
 }
 
-function MuseumTerrace({ quality, reducedMotion }: { quality: ResolvedQuality; reducedMotion: boolean }) {
+function MuseumTerrace({ quality }: { quality: ResolvedQuality }) {
   const surfaces = useTexture({
     stoneMap: "/worlds/assets/materials/marble-color.webp",
     stoneNormal: "/worlds/assets/materials/marble-normal.webp",
@@ -196,61 +228,23 @@ function MuseumTerrace({ quality, reducedMotion }: { quality: ResolvedQuality; r
   return (
     <group name="Modeled museum terrace" raycast={() => null}>
       <InstancedBoxes transforms={terrace} color="#bcb6aa" map={surfaces.stoneMap} normalMap={surfaces.stoneNormal} roughnessMap={surfaces.stoneRoughness} normalScale={0.12} roughness={0.74} castShadow={false} />
-      <ReflectingPool quality={quality} reducedMotion={reducedMotion} />
       <InstancedBoxes transforms={planters} color="#a9a59b" map={surfaces.concreteMap} normalMap={surfaces.concreteNormal} roughnessMap={surfaces.concreteRoughness} normalScale={0.16} roughness={0.78} castShadow={false} />
       {/* Each planter receives its own branching canopy in both GLB tiers. */}
       <CampusPavilion surfaces={surfaces} quality={quality} />
-      <CobaltSculpture />
     </group>
   );
 }
 
-function ReflectingPool({ quality, reducedMotion }: { quality: ResolvedQuality; reducedMotion: boolean }) {
-  const material = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: {
-      time: { value: 0 },
-      motion: { value: reducedMotion ? 0 : 1 },
-      waterColor: { value: new THREE.Color("#4a8290") },
-      skyColor: { value: new THREE.Color("#c7e5ec") }
-    },
-    vertexShader: `
-      varying vec2 waterUv;
-      uniform float time;
-      uniform float motion;
-      void main() {
-        waterUv = uv;
-        vec3 transformed = position;
-        transformed.z += sin(position.x * 1.4 + time * 0.3 * motion) * 0.012;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec2 waterUv;
-      uniform float time;
-      uniform float motion;
-      uniform vec3 waterColor;
-      uniform vec3 skyColor;
-      void main() {
-        float ripple = sin(waterUv.y * 115.0 + waterUv.x * 18.0 + time * 0.42 * motion) * 0.5 + 0.5;
-        float glint = pow(ripple, 18.0) * 0.22;
-        vec3 color = mix(waterColor, skyColor, waterUv.y * 0.34 + glint);
-        gl_FragColor = vec4(color, 0.94);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-    side: THREE.DoubleSide
-  }), [reducedMotion]);
-  useEffect(() => () => material.dispose(), [material]);
-  useFrame(({ clock }) => {
-    material.uniforms.time.value = clock.elapsedTime;
-  });
+function ReflectingPool({ quality }: { quality: ResolvedQuality }) {
+  const time = useContext(RoomClock);
+  const pool = useMemo(() => createPool(quality, time), [quality, time]);
+  useEffect(() => () => {
+    pool.geometry.dispose();
+    pool.dispose();
+  }, [pool]);
   return (
-    <group>
-      <mesh position={[0, 0.08, -18.7]} rotation-x={-Math.PI / 2} raycast={() => null}>
-        <planeGeometry args={[4.7, 13.4, quality === "cinematic" ? 36 : 8, quality === "cinematic" ? 48 : 12]} />
-        <primitive object={material} attach="material" />
-      </mesh>
+    <group name="Wind garden reflecting pool">
+      <primitive object={pool} position={[0, 0.08, -18.7]} rotation-x={-Math.PI / 2} raycast={() => null} />
       {[-2.52, 2.52].map((x) => (
         <mesh key={x} position={[x, 0.12, -18.7]}>
           <boxGeometry args={[0.28, 0.34, 13.8]} />
@@ -271,35 +265,16 @@ function CampusPavilion({ surfaces, quality }: {
         <boxGeometry args={[15, 0.38, 6.8]} />
         <meshStandardMaterial color="#cbc5b9" map={surfaces.stoneMap} normalMap={surfaces.stoneNormal} roughnessMap={surfaces.stoneRoughness} normalScale={new THREE.Vector2(0.14, 0.14)} roughness={0.7} />
       </mesh>
-      <mesh position={[0, 1.55, 0.12]}>
-        <boxGeometry args={[14.2, 2.7, 0.16]} />
-        <meshPhysicalMaterial color="#78a2a8" roughness={0.12} transmission={quality === "cinematic" ? 0.24 : 0} transparent opacity={0.52} depthWrite={false} />
+      <mesh position={[0, 1.52, 0.12]}>
+        <boxGeometry args={[14.2, 2.78, 0.16]} />
+        <meshStandardMaterial color="#78a2a8" roughness={0.12} transparent opacity={quality === "cinematic" ? .43 : .52} depthWrite={false} />
       </mesh>
       {[-6.7, -4.45, -2.2, 0, 2.2, 4.45, 6.7].map((x) => (
-        <mesh key={x} position={[x, 1.55, 0.25]}>
-          <boxGeometry args={[0.11, 2.75, 0.12]} />
+        <mesh key={x} position={[x, 1.52, 0.25]}>
+          <boxGeometry args={[0.11, 2.82, 0.12]} />
           <meshStandardMaterial color="#35444b" metalness={0.64} roughness={0.3} />
         </mesh>
       ))}
-    </group>
-  );
-}
-
-function CobaltSculpture() {
-  return (
-    <group position={[-4.8, 0.45, -15.2]} rotation-y={0.35}>
-      <mesh position={[-0.38, 1.0, 0]} rotation-z={-0.55}>
-        <boxGeometry args={[0.58, 2.3, 0.62]} />
-        <meshStandardMaterial color="#1f69a2" roughness={0.35} metalness={0.18} />
-      </mesh>
-      <mesh position={[0.48, 1.25, 0.06]} rotation-z={0.62}>
-        <boxGeometry args={[0.58, 2.65, 0.62]} />
-        <meshStandardMaterial color="#2a78b3" roughness={0.34} metalness={0.18} />
-      </mesh>
-      <mesh position={[0, -0.22, 0]}>
-        <boxGeometry args={[2.0, 0.26, 1.4]} />
-        <meshStandardMaterial color="#aaa59a" roughness={0.72} />
-      </mesh>
     </group>
   );
 }

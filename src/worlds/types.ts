@@ -73,6 +73,14 @@ export type WorldModule = {
   default: ComponentType<WorldEnvironmentProps>;
 };
 
+export type RoomView = {
+  position: Vector3Tuple;
+  yaw: number;
+  /** Optional tighter landmark framing for a portrait viewport. */
+  portraitYaw?: number;
+  pitch: number;
+};
+
 export type WorldDefinition = {
   id: WorldId;
   label: string;
@@ -89,13 +97,8 @@ export type WorldDefinition = {
   displayArtifact?: DisplayArtifact;
   motion: WorldMotionProfile;
   lighting: WorldLightingProfile;
-  spawn: {
-    position: Vector3Tuple;
-    yaw: number;
-    /** Optional tighter landmark framing for a portrait viewport. */
-    portraitYaw?: number;
-    pitch: number;
-  };
+  spawn: RoomView;
+  viewpoint: RoomView & { label: string };
   bounds: CollisionRect;
   walkablePolygon?: PlanarVector[];
   obstacles: CollisionRect[];

@@ -4,15 +4,15 @@ import type { WorldDefinition, WorldId } from "../worlds/types";
 import { useDialogFocus } from "./useDialogFocus";
 
 const NOTES: Record<WorldId, string> = {
-  modern: "Follow the cobalt floor inlay past the central reading island. The daylight armillary traces slow orbits above its engraved dial; moving along the window reveals the layers of the garden.",
-  heritage: "The fireplace gathers the room around one shared reading table. Look up at the oak gallery, then follow the warm light back to the green chairs and the small pools of lamplight.",
-  gothic: "The rose window is the visual anchor of the nave. Walk down the open center to see the stone rhythm change, with cooler window light above and warmer candles close to the shelves.",
-  renaissance: "Beyond the marble opening, a stone terrace and cypress garden lead toward the distant hills. Approach from either arcade to watch the view open up, then look between the shelves for small studies in bronze, laurel and inlaid stone.",
-  deco: "The octagon repeats in the floor, ceiling, and central index. Follow the brass lines past the emerald seating, then look up at the warm perimeter cove and back toward the stepped entrance.",
-  foundry: "Trace the copper floor circuits toward the aether machinery. Twin copper relay chambers flank the shutter. Follow their slowly travelling cyan and magenta signals through the machined rings, then look back toward the rotating index.",
-  lunar: "Follow the clear route to the Earthwatch window. The long crater shadows and black sky give the habitat its scale; the warm task lights keep the reading area distinct from that exterior.",
-  arkship: "The starboard promenade opens beside the protected archive stacks. Follow the observation glass to see the hull and passing planet; the passenger almanac shares journey progress, habitat conditions and life aboard.",
-  alexandria: "Papyrus scrolls replace book spines in this room. Follow the colonnade toward the harbor, or select the Antikythera exhibit to investigate its mechanism and the sources behind the display."
+  modern: "Pass the daylight armillary and walk up to the glass. Watch the cobalt sculpture turn, then follow a ripple as it breaks up the pavilion’s reflection.",
+  heritage: "Pass the green chairs on the left. Look for a pen and spectacles under the reading lamp. From the hearth, look up past the bookcases for rain on the high windows.",
+  gothic: "Follow the runner to the open atlas beneath the rose window. Look for the chain on its cover. Turn back toward the iron gates to see the moon and the abbey through the two tall windows.",
+  renaissance: "Circle the fountain and watch where the water lands. Follow the arcade to the garden and look for butterflies among the flowers beneath the vines.",
+  deco: "The four clock faces show your local time. Circle the tower to see the brass register turn behind them, then step past the emerald chairs for a cup of coffee under the reading lamps.",
+  foundry: "Follow the copper floor lines to the relay chambers. Turn toward the tall side windows and watch the rails brighten as a load of hot steel passes below the steam vents.",
+  lunar: "Walk around the research table to the Earthwatch window. Follow the tire marks to find the survey rover, then look up from the tracking dish to Earth above the ridge.",
+  arkship: "Walk along the starboard windows past the transit circle. Look for the service tender’s solar wings and running lights. Beyond them, a small moon moves past the rings of the planet.",
+  alexandria: "Inspect the Antikythera Mechanism on the mosaic, then walk between the writing tables to the harbor. Watch the boat tied at the quay rock as sails cross the bay and gulls turn above the palms."
 };
 
 export default function RoomNotes({ world, motionPaused, onMotionChange, onClose }: {

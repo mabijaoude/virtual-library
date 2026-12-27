@@ -10,10 +10,13 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { AlexandriaEntrance } from "./AlexandriaPortal";
 import { RoomDetails } from "./RoomDetails";
+import { windowWeather } from "./windowWeather";
+import { RoomClock, useRoomTime, type Movement, type SurfaceMotion } from "./roomTime";
 import { RoomGrounding } from "./RoomGrounding";
 import { DecoEntrance, RenaissanceEntrance } from "./RefinedEntrances";
 import { RENAISSANCE_DOME, RENAISSANCE_SOFFIT } from "./renaissanceArchitecture";
 import { InstancedBoxes } from "./shared";
+import { RoseLight, Waxlight } from "./Nocturne";
 import { GOTHIC_CANDLE_STAND_POSITIONS } from "./gothicPlan";
 import { ALEXANDRIA_ENTRANCE_DESIGN } from "./alexandriaEntrance";
 import { ANTIKYTHERA_DISPLAY_LAYOUT, ANTIKYTHERA_EXHIBIT } from "./antikythera";
@@ -60,7 +63,8 @@ function releaseResource(key: string) {
   resourceDisposals.set(key, timer);
 }
 
-export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady, onReady, exterior, children }: WorldEnvironmentProps & { world: WorldDefinition; exterior?: ReactNode; children?: ReactNode }) {
+export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady, onReady, exterior, children, surfaces }: WorldEnvironmentProps & { world: WorldDefinition; surfaces?: SurfaceMotion; exterior?: ReactNode; children?: ReactNode }) {
+  const roomTime = useRoomTime(reducedMotion);
   const [modelReady, setModelReady] = useState(false);
   const [practicalsReady, setPracticalsReady] = useState(false);
   const [detailsReady, setDetailsReady] = useState(false);
@@ -81,38 +85,41 @@ export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady,
     onReady?.();
   }, [interactionReady, onReady]);
   return (
-    <RenderQuality.Provider value={quality}>
-    <group>
-      <RoomGrounding world={world} />
-      <Suspense fallback={null}>
-        <ProgressiveWorldModel
-          world={world}
-          quality={quality}
-          allowUpgrade={interactionReady}
-          onInitialReady={handleModelReady}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <WorldPracticals world={world} reducedMotion={reducedMotion} />
-        <AssetReadySignal onReady={() => setPracticalsReady(true)} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <RoomDetails world={world} quality={quality} reducedMotion={reducedMotion} />
-        {children}
-        <AssetReadySignal onReady={() => setDetailsReady(true)} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <WorldBoundaryIllusion world={world} reducedMotion={reducedMotion} />
-        <AssetReadySignal onReady={() => setBoundaryReady(true)} />
-      </Suspense>
-      <Suspense fallback={null}>
-        {exterior === undefined ? world.assets.backplate && <WorldBackplates world={world} quality={quality} /> : exterior}
-        {world.id === "renaissance" && <RenaissanceDome quality={quality} />}
-        <WorldArt world={world} />
-        <AssetReadySignal onReady={() => setDecorReady(true)} />
-      </Suspense>
-    </group>
-    </RenderQuality.Provider>
+    <RoomClock.Provider value={roomTime}>
+      <RenderQuality.Provider value={quality}>
+        <group>
+          <RoomGrounding world={world} />
+          <Suspense fallback={null}>
+            <ProgressiveWorldModel
+              world={world}
+              quality={quality}
+              surfaces={surfaces}
+              allowUpgrade={interactionReady}
+              onInitialReady={handleModelReady}
+            />
+          </Suspense>
+          <Suspense fallback={null}>
+            <WorldPracticals world={world} reducedMotion={reducedMotion} />
+            <AssetReadySignal onReady={() => setPracticalsReady(true)} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <RoomDetails world={world} quality={quality} reducedMotion={reducedMotion} />
+            {children}
+            <AssetReadySignal onReady={() => setDetailsReady(true)} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <WorldBoundaryIllusion world={world} />
+            <AssetReadySignal onReady={() => setBoundaryReady(true)} />
+          </Suspense>
+          <Suspense fallback={null}>
+            {exterior === undefined ? world.assets.backplate && <WorldBackplates world={world} quality={quality} /> : exterior}
+            {world.id === "renaissance" && <RenaissanceDome quality={quality} />}
+            <WorldArt world={world} />
+            <AssetReadySignal onReady={() => setDecorReady(true)} />
+          </Suspense>
+        </group>
+      </RenderQuality.Provider>
+    </RoomClock.Provider>
   );
 }
 
@@ -164,7 +171,8 @@ function AssetReadySignal({ onReady }: { onReady?: () => void }) {
   return null;
 }
 
-function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady }: {
+function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady, surfaces }: {
+  surfaces?: SurfaceMotion;
   world: WorldDefinition;
   quality: ResolvedQuality;
   allowUpgrade: boolean;
@@ -206,17 +214,18 @@ function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady }:
   }, [allowUpgrade, plan.upgradeUrl]);
 
   if (!plan.upgradeUrl) {
-    return <WorldModel world={world} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />;
+    return <WorldModel world={world} surfaces={surfaces} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />;
   }
   return (
     <group>
       {!upgradeSettled && (
-        <WorldModel world={world} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />
+        <WorldModel world={world} surfaces={surfaces} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />
       )}
       {requestUpgrade && (
         <Suspense fallback={null}>
           <WorldModel
             world={world}
+            surfaces={surfaces}
             url={plan.upgradeUrl}
             quality={quality}
             fadeIn
@@ -228,7 +237,8 @@ function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady }:
   );
 }
 
-function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled }: {
+function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled, surfaces }: {
+  surfaces?: SurfaceMotion;
   world: WorldDefinition;
   url: string;
   quality: ResolvedQuality;
@@ -238,14 +248,16 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled }:
 }) {
   const gl = useThree((state) => state.gl);
   const group = useRef<THREE.Group>(null);
+  const roomTime = useContext(RoomClock);
   const progress = useRef(fadeIn ? 0 : 1);
   const settled = useRef(false);
   const asset = useLoader(GLTFLoader, url, (loader) => {
     loader.setMeshoptDecoder(MeshoptDecoder);
     loader.setKTX2Loader(getKtxLoader(gl));
   });
-  const scene = useMemo(() => {
+  const { scene, movements } = useMemo(() => {
     const next = cloneSkeleton(asset.scene);
+    const movements: Movement[] = [];
     const materialClones = new Map<string, THREE.Material>();
     next.traverse((object) => {
       const normalizedName = object.name.toLowerCase().replace(/[_\s.-]+/g, " ");
@@ -266,14 +278,24 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled }:
       object.receiveShadow = true;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       const clones = materials.map((material) => {
-        const key = `${material.uuid}:${normalizedName === "marble nave floor"}`;
+        // A moving tender and stationary window guides can share a packed
+        // material. Do not let the first guide skip the tender's motion hook.
+        const key = `${material.uuid}:${normalizedName === "marble nave floor"}:${normalizedName.startsWith("tender ")}`;
         const cached = materialClones.get(key);
         if (cached) return cached;
         const clone = material.clone();
+        let shareable = true;
         if (clone instanceof THREE.MeshStandardMaterial) {
           if (clone instanceof THREE.MeshPhysicalMaterial && quality !== "cinematic") clone.transmission = 0;
           clone.envMapIntensity = quality === "lite" ? 0.48 : 0.72;
           tuneWorldMaterial(clone, world);
+          const move = surfaces?.(clone, roomTime, object);
+          // Meshopt can merge materials from independently moving parts.
+          // Keep each binding with its own node and rest transform.
+          if (move) {
+            shareable = false;
+            movements.push(move);
+          }
           if (world.id === "alexandria" && clone.name.toLowerCase().includes("mouseion floor limestone")) {
             clone.roughness = 0.96;
             clone.roughnessMap = null;
@@ -298,13 +320,13 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled }:
           clone.opacity = 0;
           clone.depthWrite = false;
         }
-        materialClones.set(key, clone);
+        if (shareable) materialClones.set(key, clone);
         return clone;
       });
       object.material = Array.isArray(object.material) ? clones : clones[0];
     });
-    return next;
-  }, [asset.scene, fadeIn, quality, world]);
+    return { scene: next, movements };
+  }, [asset.scene, fadeIn, quality, world, roomTime, surfaces]);
 
   useEffect(() => {
     progress.current = fadeIn ? 0 : 1;
@@ -344,6 +366,7 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled }:
   }, [asset.scene, scene, url]);
 
   useFrame((_, delta) => {
+    for (const move of movements) move(roomTime.value);
     if (!fadeIn || settled.current) return;
     progress.current = Math.min(1, progress.current + delta / 0.72);
     const opacity = THREE.MathUtils.smoothstep(progress.current, 0, 1);
@@ -400,8 +423,8 @@ const BACKPLATES: Partial<Record<WorldDefinition["id"], BackplatePanel[]>> = {
   gothic: [
     // Flank the entrance, facing into the nave; the apse shelves obscured
     // these views. Window frames use these same placements below.
-    { position: [3.85, 5.5, 12.93], rotationY: Math.PI, size: [2.18, 4.5], slice: [0, 0.34] },
-    { position: [-3.85, 5.5, 12.93], rotationY: Math.PI, size: [2.18, 4.5], slice: [0.66, 0.34] }
+    { position: [3.85, 5.5, 12.93], rotationY: Math.PI, size: [2.18, 4.5], slice: [.397, .27] },
+    { position: [-3.85, 5.5, 12.93], rotationY: Math.PI, size: [2.18, 4.5], slice: [.694, .27] }
   ],
   modern: [{ position: [0, 4.15, -9.41], size: [20.5, 6.7] }],
   renaissance: [{ position: [0, 4.0, -11.28], size: [10.9, 6.3] }],
@@ -459,25 +482,34 @@ function Backplate({ world, texture, panel }: { world: WorldDefinition; texture:
       clone.wrapS = THREE.ClampToEdgeWrapping;
       clone.repeat.set(panel.slice[1], 1);
       clone.offset.set(panel.slice[0], 0);
+      // Match the aspect ratio of the transom to the garden beyond it.
+      if (world.id === "heritage") {
+        clone.repeat.y = .255;
+        clone.offset.y = .516;
+      }
     }
     return clone;
-  }, [panel.slice, texture]);
+  }, [panel.slice, texture, world.id]);
   useEffect(() => () => map.dispose(), [map]);
-  const tint = world.id === "gothic" ? "#99b3d9"
+  const tint = world.id === "gothic" ? "#c4d6f4"
       : world.id === "deco" ? "#77766e"
         : world.id === "alexandria" ? "#f2e8d4"
           : "#c8c3b7";
+  const time = useContext(RoomClock);
+  const pane = useMemo(() => windowWeather(map, tint, world.id, time), [map, tint, world.id, time]);
+  useEffect(() => () => pane.dispose(), [pane]);
   return (
     <mesh position={panel.position} rotation-y={panel.rotationY || 0} renderOrder={-1}>
       <planeGeometry args={panel.size} />
-      <meshBasicMaterial map={map} color={tint} side={THREE.DoubleSide} toneMapped fog />
+      <primitive object={pane} attach="material" />
     </mesh>
   );
 }
 
 type BoundaryPart = { matrix: THREE.Matrix4; color: THREE.Color };
 
-function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinition; reducedMotion: boolean }) {
+function WorldBoundaryIllusion({ world }: { world: WorldDefinition }) {
+  const time = useContext(RoomClock);
   const quality = useContext(RenderQuality);
   const gl = useThree((state) => state.gl);
   const laserOpacity = world.boundary.laserOpacity ?? 0;
@@ -485,8 +517,7 @@ function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinitio
     return new THREE.ShaderMaterial({
       uniforms: {
         laserOpacity: { value: laserOpacity },
-        time: { value: 0 },
-        motion: { value: reducedMotion ? 0 : 1 },
+        time,
         starship: { value: world.boundary.style === "starship" ? 1 : 0 },
         fieldColorA: { value: new THREE.Color(world.boundary.style === "starship" ? "#7f0719" : "#b80005") },
         fieldColorB: { value: new THREE.Color(world.boundary.style === "starship" ? "#ff4960" : "#ff141c") }
@@ -501,19 +532,18 @@ function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinitio
       fragmentShader: `
         uniform float laserOpacity;
         uniform float time;
-        uniform float motion;
         uniform float starship;
         uniform vec3 fieldColorA;
         uniform vec3 fieldColorB;
         varying vec2 portalUv;
         void main() {
-          float horizontal = pow(max(0.0, sin((portalUv.y * 32.0 + time * 0.55 * motion) * 3.14159265)), 30.0);
-          float vertical = pow(max(0.0, sin((portalUv.x * 18.0 - time * 0.34 * motion) * 3.14159265)), 34.0);
+          float horizontal = pow(max(0.0, sin((portalUv.y * 32.0 + time * 0.55) * 3.14159265)), 30.0);
+          float vertical = pow(max(0.0, sin((portalUv.x * 18.0 - time * 0.34) * 3.14159265)), 34.0);
           float diagonalA = pow(max(0.0, sin((portalUv.x * 10.0 - portalUv.y * 3.0) * 3.14159265)), 38.0);
           float diagonalB = pow(max(0.0, sin((portalUv.x * 10.0 + portalUv.y * 3.0) * 3.14159265)), 38.0);
           float edgeDistance = min(min(portalUv.x, 1.0 - portalUv.x), min(portalUv.y, 1.0 - portalUv.y));
-          float edge = smoothstep(0.055, 0.0, edgeDistance);
-          float pulse = 0.92 + 0.08 * sin(time * 1.4 * motion);
+          float edge = 1.0 - smoothstep(0.0, 0.055, edgeDistance);
+          float pulse = 0.92 + 0.08 * sin(time * 1.4);
           float grid = mix(horizontal + (diagonalA + diagonalB) * 0.34, max(horizontal * 0.8, vertical) + (diagonalA + diagonalB) * 0.12, starship);
           float alpha = clamp(laserOpacity * pulse + grid * 0.16 + edge * 0.2, laserOpacity, 0.52);
           vec3 color = mix(fieldColorA, fieldColorB, clamp(grid + edge * 0.5, 0.0, 1.0));
@@ -527,7 +557,7 @@ function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinitio
       side: THREE.DoubleSide,
       blending: THREE.NormalBlending
     });
-  }, [laserOpacity, reducedMotion, world.boundary.style]);
+  }, [laserOpacity, time, world.boundary.style]);
 
   useEffect(() => {
     gl.domElement.dataset.boundaryStyle = world.boundary.style;
@@ -538,10 +568,6 @@ function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinitio
       material.dispose();
     };
   }, [gl.domElement, laserOpacity, material, world.boundary.barrierKind, world.boundary.depth, world.boundary.style]);
-
-  useFrame(({ clock }) => {
-    material.uniforms.time.value = clock.elapsedTime;
-  });
 
   const boundary = world.boundary;
   return (
@@ -568,6 +594,14 @@ function WorldBoundaryIllusion({ world, reducedMotion }: { world: WorldDefinitio
   );
 }
 
+function WalnutLeaves({ panels }: { panels: Parameters<typeof InstancedBoxes>[0]["transforms"] }) {
+  const maps = useTexture({
+    map: "/worlds/assets/materials/shelf-wood-color.webp",
+    normalMap: "/worlds/assets/materials/shelf-wood-normal.webp"
+  });
+  return <InstancedBoxes transforms={panels} color="#f1cca5" {...maps} normalScale={.21} roughness={.67} castShadow={false} />;
+}
+
 function RoomEntranceDoors({ world }: { world: WorldDefinition }) {
   const { width, height, style, placements } = world.boundary;
   const palette = corridorProfile(world);
@@ -583,7 +617,15 @@ function RoomEntranceDoors({ world }: { world: WorldDefinition }) {
       const center = side * inner / 4;
       panels.push({ position: [center, grille ? 0.54 : height / 2, 0.2], scale: [inner / 2 - 0.045, grille ? 1.0 : height - 0.12, 0.16] });
       trim.push({ position: [side * (width / 2 - 0.055), height / 2, 0.28], scale: [0.13, height, 0.18] });
-      hardware.push({ position: [side * 0.16, 1.4, 0.34], scale: [0.055, 0.42, 0.08] });
+      // Rebate behind the stop. Without it the sky leaks through a 5 cm
+      // vertical slit between each panel and its jamb.
+      panels.push({ position: [side * (inner / 2 + .009), height / 2, .089], scale: [.22, height, .114] });
+      const pull = side * (wood ? .292 : .16);
+      hardware.push({ position: [pull, 1.4, .357], scale: [.056, .42, .054] });
+      for (const y of [1.21, 1.59]) {
+        hardware.push({ position: [pull, y, .318], scale: [.086, .067, .103] });
+        if (wood) hardware.push({ position: [pull, y, .29], scale: [.134, .132, .046], rotation: [0, 0, Math.PI / 4] });
+      }
       if (wood) {
         for (const y of [1.15, 3.15]) {
           const panelHeight = y < 2 ? 1.4 : Math.min(1.7, height - 2.5);
@@ -608,7 +650,8 @@ function RoomEntranceDoors({ world }: { world: WorldDefinition }) {
   }, [width, height, style, grille, wood]);
   return <group name={`${style} entrance closure`}>
     {placements.map((placement, index) => <group key={index} position={placement.position} rotation-y={placement.rotationY}>
-      <InstancedBoxes transforms={layout.panels} color={palette.door} roughness={wood ? 0.72 : 0.5} metalness={wood ? 0 : 0.42} castShadow={false} />
+      {wood ? <WalnutLeaves panels={layout.panels} /> :
+        <InstancedBoxes transforms={layout.panels} color={palette.door} roughness={.5} metalness={.42} castShadow={false} />}
       <InstancedBoxes transforms={layout.trim} color={palette.trim} roughness={0.48} metalness={wood ? 0.12 : 0.64} castShadow={false} />
       <InstancedBoxes transforms={layout.hardware} color={palette.hardware} roughness={0.3} metalness={0.7} castShadow={false} />
     </group>)}
@@ -1022,8 +1065,10 @@ function FramedArt({ texture, position, size, frame, rotationY = 0, round = fals
 }
 
 function GothicRoseWindow({ texture, frame }: { texture: THREE.Texture; frame: string }) {
+  const lite = useContext(RenderQuality) === "lite";
   return (
     <group name="Gothic rose window" raycast={() => null}>
+      <RoseLight texture={texture} lite={lite} />
       <FramedArt
         texture={texture}
         position={[0, 5.95, -13.0]}
@@ -1054,30 +1099,7 @@ function GothicCandleStandLights() {
     <>
       {([-3.14, 3.14] as const).flatMap((x) =>
         GOTHIC_CANDLE_STAND_POSITIONS.map((z) => (
-            <group key={`${x}:${z}`} position={[x, 1.64, z]} raycast={() => null}>
-              <sprite scale={[0.93, 1.14, 1]} raycast={() => null}>
-                <spriteMaterial map={halo} color="#ff9e3d" transparent opacity={0.49}
-                  depthWrite={false} blending={THREE.AdditiveBlending} />
-              </sprite>
-              <mesh scale={[0.7, 1.35, 0.7]}>
-                <sphereGeometry args={[0.055, 12, 8]} />
-                <meshStandardMaterial
-                  color="#ffe2ae"
-                  emissive="#ff922f"
-                  emissiveIntensity={1.2}
-                  roughness={0.38}
-                  toneMapped={false}
-                />
-              </mesh>
-              <pointLight
-                position={[0, 0.08, 0]}
-                color="#ffad67"
-                intensity={1.24}
-                distance={6}
-                decay={2}
-                castShadow={false}
-              />
-            </group>
+          <Waxlight key={`${x}:${z}`} x={x} z={z} halo={halo} />
         )),
       )}
     </>
@@ -1086,9 +1108,10 @@ function GothicCandleStandLights() {
 
 function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; reducedMotion: boolean }) {
   const light = useRef<THREE.PointLight>(null);
-  useFrame(({ clock }) => {
+  const time = useContext(RoomClock);
+  useFrame(() => {
     if (light.current && (world.id === "heritage" || world.id === "gothic")) {
-      const flicker = reducedMotion ? 1 : 0.88 + Math.sin(clock.elapsedTime * 7.3) * 0.07 + Math.sin(clock.elapsedTime * 13.7) * 0.05;
+      const flicker = 0.88 + Math.sin(time.value * 7.3) * 0.07 + Math.sin(time.value * 13.7) * 0.05;
       light.current.intensity = world.scene.practicalIntensity * 0.48 * flicker;
     }
   });
@@ -1102,7 +1125,7 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
   return (
     <group>
       <pointLight ref={light} position={position} color={world.scene.practical} intensity={world.scene.practicalIntensity * 0.48} distance={world.id === "modern" ? 20 : 13} decay={2} />
-      {world.id === "heritage" && <><HeritageBankerLamps /><HeritageShelfWashLights /><HeritageFire reducedMotion={reducedMotion} /></>}
+      {world.id === "heritage" && <><HeritageBankerLamps /><HeritageShelfWashLights /></>}
       {(world.id === "heritage" || world.id === "gothic") && <PeriodChandelier world={world} />}
       {world.id === "gothic" && <>
         <GothicCandleStandLights />
@@ -1113,7 +1136,7 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
       {world.id === "deco" && <>
         <pointLight position={[-5.2, 5.8, 0]} color="#f3d49b" intensity={14} distance={12} decay={2} castShadow={false} />
         <pointLight position={[5.2, 5.8, 0]} color="#f3d49b" intensity={14} distance={12} decay={2} castShadow={false} />
-        {[-1, 1].map(side => <pointLight key={side} position={[side * 3.97, 1.23, -1.74]} color="#ffda98" intensity={2.45} distance={3.7} decay={2} />)}
+        {[-1, 1].map(side => <pointLight key={side} position={[side * 3.97, 1.23, -1.74]} color="#ffda98" intensity={0.52} distance={3.7} decay={2} />)}
       </>}
       {world.id === "foundry" && <>
         <pointLight position={[-4, 5.9, 2.5]} color="#ffc674" intensity={33} distance={11} decay={2} />
@@ -1121,8 +1144,8 @@ function WorldPracticals({ world, reducedMotion }: { world: WorldDefinition; red
         <pointLight position={[0, 3.7, -4.2]} color="#f9489f" intensity={14.5} distance={10} decay={2} />
       </>}
       {world.id === "arkship" && <>
-        <ArkshipAstrogationDisplay reducedMotion={reducedMotion} />
-        <ArkshipNavigationWall reducedMotion={reducedMotion} />
+        <ArkshipAstrogationDisplay />
+        <ArkshipNavigationWall />
         <ArkshipAisleLights />
         <pointLight position={[0, 3.4, 1.7]} color="#8de0eb" intensity={2.6} distance={9.5} decay={2} />
         <pointLight position={[0, 3.0, -6.5]} color="#edb875" intensity={2.2} distance={10} decay={2} />
@@ -1244,16 +1267,16 @@ function ArkshipAisleLights() {
   </>;
 }
 
-function ArkshipAstrogationDisplay({ reducedMotion }: { reducedMotion: boolean }) {
+function ArkshipAstrogationDisplay() {
+  const time = useContext(RoomClock);
   const orbitA = useRef<THREE.Group>(null);
   const orbitB = useRef<THREE.Group>(null);
   const core = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }, delta) => {
-    if (reducedMotion) return;
-    if (orbitA.current) orbitA.current.rotation.y += delta * 0.18;
-    if (orbitB.current) orbitB.current.rotation.z -= delta * 0.13;
+  useFrame(() => {
+    if (orbitA.current) orbitA.current.rotation.y = time.value * 0.18;
+    if (orbitB.current) orbitB.current.rotation.z = -time.value * 0.13;
     if (core.current) {
-      const pulse = 0.92 + Math.sin(clock.elapsedTime * 1.7) * 0.08;
+      const pulse = 0.92 + Math.sin(time.value * 1.7) * 0.08;
       core.current.scale.setScalar(pulse);
     }
   });
@@ -1386,7 +1409,7 @@ function AntikytheraExhibit({ reducedMotion }: { reducedMotion: boolean }) {
         <cylinderGeometry args={[0.035, 0.055, ANTIKYTHERA_DISPLAY_LAYOUT.plaqueStemHeight, 12]} />
         <meshStandardMaterial color="#765631" metalness={0.72} roughness={0.36} />
       </mesh>
-      <Html position={[0.78, 1.58, 0.92]} center zIndexRange={[24, 12]} occlude={false}>
+      <Html position={[0.78, 1.58, 0.92]} center zIndexRange={[19, 12]} occlude={false}>
         <button
           ref={trigger}
           type="button"
@@ -1902,18 +1925,21 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
   const moonOrbit = useRef<THREE.Group>(null);
   const scan = useRef<THREE.Group>(null);
   const beacon = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }, delta) => {
-    if (!reducedMotion) {
-      if (earth.current) earth.current.rotation.y += delta * 0.12;
-      if (polarOrbit.current) polarOrbit.current.rotation.z -= delta * 0.085;
-      if (satellite.current) satellite.current.rotation.z = clock.elapsedTime * 0.23;
-      if (moonOrbit.current) moonOrbit.current.rotation.y = clock.elapsedTime * 0.055;
-      if (scan.current) scan.current.position.y = Math.sin(clock.elapsedTime * 0.72) * 0.31;
+  const time = useContext(RoomClock);
+  useFrame(() => {
+    if (reducedMotion) return;
+    const t = time.value;
+    if (earth.current) earth.current.rotation.y = t * 0.12;
+    if (polarOrbit.current) polarOrbit.current.rotation.y = Math.PI / 2.6 - t * 0.015;
+    if (satellite.current) satellite.current.rotation.z = t * 0.23;
+    if (moonOrbit.current) moonOrbit.current.rotation.y = t * 0.055;
+    if (scan.current) {
+      // Keep the scan line on the curved globe as it moves over the poles.
+      const latitude = Math.sin(t * 0.72) * 0.87;
+      scan.current.position.y = 0.415 * Math.sin(latitude);
+      scan.current.scale.setScalar(Math.cos(latitude));
     }
-    if (beacon.current) {
-      const pulse = reducedMotion ? 1 : 0.88 + Math.sin(clock.elapsedTime * 2.1) * 0.12;
-      beacon.current.scale.setScalar(pulse);
-    }
+    if (beacon.current) beacon.current.scale.setScalar(0.88 + Math.sin(t * 2.1) * 0.12);
   });
   return (
     <group name="Earthwatch orbital display" position={[0, 1.8, 0.2]} raycast={() => null}>
@@ -1956,7 +1982,17 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
           </mesh>
         ))}
       </group>
-      <group ref={polarOrbit} rotation-y={Math.PI / 2.6}>
+      <group ref={polarOrbit} name="Polar orbit" rotation-y={Math.PI / 2.6}>
+        <group ref={satellite}>
+          {[-1, 1].map((side) => <mesh key={side} position={[0.62 + side * 0.075, 0, 0]}>
+            <boxGeometry args={[0.068, 0.012, 0.085]} />
+            <meshBasicMaterial color="#67bddb" transparent opacity={0.7} toneMapped={false} />
+          </mesh>)}
+          <mesh name="Earthwatch satellite" position={[0.62, 0, 0]}>
+            <boxGeometry args={[0.075, 0.045, 0.055]} />
+            <meshBasicMaterial color="#ffd08a" toneMapped={false} />
+          </mesh>
+        </group>
         <mesh>
           <torusGeometry args={[0.62, 0.011, 7, 72]} />
           <meshBasicMaterial color="#86dcf5" transparent opacity={0.62} depthWrite={false} toneMapped={false} />
@@ -1966,16 +2002,6 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
         <torusGeometry args={[0.56, 0.008, 7, 72]} />
         <meshBasicMaterial color="#df9e50" transparent opacity={0.46} depthWrite={false} toneMapped={false} />
       </mesh>
-      <group ref={satellite}>
-        {[-1, 1].map((side) => <mesh key={side} position={[0.62 + side * 0.075, 0, 0]}>
-          <boxGeometry args={[0.068, 0.012, 0.085]} />
-          <meshBasicMaterial color="#67bddb" transparent opacity={0.7} toneMapped={false} />
-        </mesh>)}
-        <mesh position={[0.62, 0, 0]}>
-          <boxGeometry args={[0.075, 0.045, 0.055]} />
-          <meshBasicMaterial color="#ffd08a" toneMapped={false} />
-        </mesh>
-      </group>
       <group ref={moonOrbit}>
         <group position={[0.82, 0.12, 0]}>
           <mesh>
@@ -1988,7 +2014,7 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
           </mesh>
         </group>
       </group>
-      <group ref={scan} rotation-x={Math.PI / 2}>
+      <group ref={scan} name="Earthwatch scan" rotation-x={Math.PI / 2}>
         <mesh>
           <torusGeometry args={[0.415, 0.005, 5, 64]} />
           <meshBasicMaterial color="#efffff" transparent opacity={0.2} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
@@ -2003,7 +2029,8 @@ export function LunarEarthwatchProjection({ reducedMotion }: { reducedMotion: bo
   );
 }
 
-function ArkshipNavigationWall({ reducedMotion }: { reducedMotion: boolean }) {
+function ArkshipNavigationWall() {
+  const time = useContext(RoomClock);
   const gl = useThree((state) => state.gl);
   const displayMaterials = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
   const lastView = useRef(-1);
@@ -2021,14 +2048,14 @@ function ArkshipNavigationWall({ reducedMotion }: { reducedMotion: boolean }) {
       delete canvas.dataset.arkshipNavigationActiveView;
     };
   }, [gl.domElement, textures]);
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const totalViews = ARKSHIP_NAVIGATION_DESIGN.views.length;
-    const cyclePosition = reducedMotion ? 0 : clock.elapsedTime % (ARKSHIP_NAVIGATION_DESIGN.viewSeconds * totalViews);
+    const cyclePosition = time.value % (ARKSHIP_NAVIGATION_DESIGN.viewSeconds * totalViews);
     const activeView = Math.floor(cyclePosition / ARKSHIP_NAVIGATION_DESIGN.viewSeconds);
     const viewPosition = cyclePosition % ARKSHIP_NAVIGATION_DESIGN.viewSeconds;
     const nextView = (activeView + 1) % totalViews;
     const transitionStart = ARKSHIP_NAVIGATION_DESIGN.viewSeconds - ARKSHIP_NAVIGATION_DESIGN.transitionSeconds;
-    const blend = reducedMotion || viewPosition < transitionStart ? 0 : (viewPosition - transitionStart) / ARKSHIP_NAVIGATION_DESIGN.transitionSeconds;
+    const blend = viewPosition < transitionStart ? 0 : (viewPosition - transitionStart) / ARKSHIP_NAVIGATION_DESIGN.transitionSeconds;
     displayMaterials.current.forEach((material, index) => {
       if (!material) return;
       material.opacity = index === activeView ? 1 - blend : index === nextView ? blend : 0;
@@ -2148,73 +2175,6 @@ function HeritageShelfWashLights() {
           castShadow={false}
         />
       ))}
-    </group>
-  );
-}
-
-function HeritageFire({ reducedMotion }: { reducedMotion: boolean }) {
-  const glow = useRef<THREE.PointLight>(null);
-  const flame = useMemo(() => new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    vertexShader: `varying vec2 flameUv; void main() { flameUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform float time;
-      varying vec2 flameUv;
-      float hash(vec2 v) {
-        vec3 p = fract(v.xyx * 0.1031);
-        p += dot(p, p.yzx + 33.33);
-        return fract((p.x + p.y) * p.z);
-      }
-      float curl(vec2 p) {
-        vec2 b = floor(p), f = fract(p);
-        f = f*f*(3.0 - 2.0*f);
-        return mix(mix(hash(b),hash(b+vec2(1,0)),f.x),
-                   mix(hash(b+vec2(0,1)),hash(b+vec2(1)),f.x),f.y);
-      }
-      void main() {
-        vec2 p = flameUv;
-        vec2 flow = vec2(p.x * 6.0, p.y * 2.7 - time * 2.5);
-        float drift = (curl(flow*0.49)-0.5)*0.42*p.y;
-        flow.x += 6.0 * drift;
-        float billow = 0.61*curl(flow) + 0.27*curl(flow*2.11) + 0.12*curl(flow*4.23);
-        float height = p.y + 2.17*pow(abs(p.x-0.5+drift),1.7);
-        float heat = 1.16*billow - height + 0.084;
-        float mask = smoothstep(0.0,0.14,p.y)*(1.0-smoothstep(0.79,1.0,p.y))
-          * smoothstep(0.0,0.098,min(p.x,1.0-p.x));
-        vec3 flame = mix(vec3(0.79,0.07,0.003), vec3(1.0,0.47,0.045),smoothstep(0.0,0.26,heat));
-        flame = mix(flame,vec3(1.0,0.93,0.56),smoothstep(0.23,0.66,heat));
-        gl_FragColor = vec4(flame, mask*smoothstep(-0.073,0.145,heat));
-      }`,
-    transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending
-  }), []);
-  useEffect(() => () => flame.dispose(), [flame]);
-  useFrame(({ clock }) => {
-    const time = clock.elapsedTime;
-    if (!reducedMotion) flame.uniforms.time.value = time;
-    if (glow.current) {
-      glow.current.intensity = reducedMotion
-        ? 2.1
-        : 2.1 + Math.sin(time * 2.1) * 0.15 + Math.sin(time * 3.7) * 0.07;
-    }
-  });
-  return (
-    <group position={[0, 1.08, -9.62]} raycast={() => null}>
-      <mesh position={[0, -0.28, 0]}>
-        <planeGeometry args={[1.52, 0.32]} />
-        <meshBasicMaterial color="#9e2b0e" transparent opacity={0.38} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </mesh>
-      {[-0.48, 0, 0.48].map((x, index) => (
-        <mesh key={`log-${x}`} position={[x, index === 1 ? -0.16 : -0.28, index === 1 ? 0.063 : 0.173]} rotation-z={index === 1 ? -1.24 : index === 0 ? 1.49 : -1.4}>
-          <cylinderGeometry args={[0.093, 0.104, index === 1 ? 1.36 : 0.96, 11]} />
-          <meshStandardMaterial color="#2c160e" emissive="#913512" emissiveIntensity={0.29} roughness={0.92} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.29, 0.15]}>
-        <planeGeometry args={[1.7, 1.3]} />
-        <primitive object={flame} attach="material" />
-      </mesh>
-      <pointLight ref={glow} position={[0, 0.22, 0.72]} color="#ff8a3d" intensity={2.1} distance={6.8} decay={2} />
     </group>
   );
 }

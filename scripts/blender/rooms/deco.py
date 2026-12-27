@@ -34,6 +34,7 @@ def furnish(w):
     dial(rails, wood, milk, enamel, fine)
     furnishings(rails, wood, milk, enamel, accent, fine)
     compass(inlay)
+    station_clock(w)
 
 
 def crown(rails, wood, milk, accent, enamel, fine):
@@ -296,3 +297,98 @@ def compass(inlay):
         for j in range(5):
             v = radial(a + j * PITCH / 5)
             inlay.box(v * 2.611 + UP * 0.017, (0.079, 0.014, 0.079), IVORY, (0, a + j * PITCH / 5 + pi / 4, 0))
+
+
+def station_clock(w):
+    """Four opaline dials on a fixed cage around the revolving register."""
+    case = w.batch("Clock gallery brass", .593, .328)
+    face = w.batch("Opal dials", .019, .421, glow=("#ffe4bc",.26))
+    printwork = w.batch("Railway chapter rings", .112, .517)
+    detail = w.batch("Clock rivets", .431, .299, detail=True)
+    dark, garnet = "#192623", "#af241a"
+    # Compact geometric hour numerals. The cardinal indices stay upright
+    # on each face, and all graduations lie on the face side of the opal.
+    figures = {
+        "1":[(-.009,.022),(.002,.033),(.002,-.032)],
+        "2":[(-.016,.017),(-.016,.026),(-.009,.033),(.009,.033),(.016,.026),(.016,.01),
+             (-.016,-.022),(-.016,-.032),(.017,-.032)],
+        "3":[(-.016,.033),(.016,.033),(.016,.021),(-.001,.001),(.01,.001),(.017,-.008),
+             (.017,-.024),(.009,-.032),(-.01,-.032),(-.017,-.024)],
+        "6":[(.016,.033),(-.016,.006),(-.016,-.023),(-.009,-.032),(.009,-.032),(.017,-.023),
+             (.017,-.006),(.009,.002),(-.016,.002)],
+        "9":[(-.015,-.032),(.016,-.006),(.016,.024),(.008,.033),(-.009,.033),(-.017,.024),
+             (-.017,.006),(-.009,-.002),(.016,-.002)]
+    }
+    for s in (-1,1):
+        case.band((0,2.294+s*.524,0),.739,.053,.048,GILT,48)
+    for i in range(4):
+        a = i*pi/2
+        out, right = radial(a),radial(a+pi/2)
+        pivot = UP*2.294
+        def at(x,y,d):
+            return pivot+x*right+y*UP+d*out
+
+        # Spandrels land on the fixed flutes both above and below the
+        # moving brass scale. The back plates leave a 30 mm running gap.
+        for s in (-1,1):
+            case.box(at(0,s*.522,.76),(.094,.237,.118),OCHRE,(0,a,0))
+            for j in range(-2,3):
+                length = .297 - abs(j)*.063
+                case.box(at(.086*j,s*(.422+length*.5),.831),
+                         (.059,length,.062),CHAMPAGNE if not j else GILT,(0,a,0))
+        case.lathe(pivot,[(.46,.803),(.486,.837),(.485,.872),(.462,.921),(.45,.929)],INK,48,out)
+        for r,depth,width,col in ((.485,.83,.017,GILT),(.478,.887,.026,OCHRE),
+                                  (.456,.928,.024,CHAMPAGNE),(.421,.943,.018,GILT)):
+            case.band(at(0,0,depth),r,width,.024,col,56,out)
+        face.lathe(pivot,[(.431,.925),(.423,.942),(.408,.945)],"#f3dfb0",64,out)
+        for r,wd in ((.396,.005),(.349,.003),(.23,.003)):
+            printwork.band(at(0,0,.947),r,wd,.003,INK if r>.24 else OCHRE,64,out)
+
+        for j in range(60):
+            theta = j*tau/60
+            u = UP*cos(theta) + right*sin(theta)
+            length = .052 if not j%5 else .021
+            q = at(0,0,.949)+u*.397
+            printwork.beam(q-u*length,q,.014 if not j%5 else .005,.006,dark,out)
+            if not j%5:
+                detail.lathe(at(0,0,.923)+u*.442,[(.01,-.004),(.012,.008),(.008,.015)],GILT,8,out)
+                if j%15:
+                    printwork.beam(q-u*.127,q-u*.079,.016,.006,dark,out)
+                    printwork.beam(q-u*.125+out*.003,q-u*.081+out*.003,.006,.006,GILT,out)
+        for label,x,y in (("12",0,.288),("3",.287,0),("6",0,-.288),("9",-.287,0)):
+            for j,n in enumerate(label):
+                dx = x+(j-.5*(len(label)-1))*.051
+                printwork.rail([at(dx+u,y+v,.95) for u,v in figures[n]],.009,.007,dark,out)
+        case.lathe(pivot,[(.031,.944),(.02,.989),(.023,.996),(.014,1.006)],GILT,22,out)
+        printwork.lathe(pivot,[(.012,1.004),(.009,1.009)],garnet,12,out)
+
+        # All moving parts are separate meshes. Their pivots are defined
+        # in room coordinates to survive optimizing and quantizing the GLB.
+        for label,length,depth,width,metal in (("hour",.207,.963,.028,.142),
+                                              ("minute",.317,.977,.019,.141)):
+            hand = w.batch(f"Salon {label} {i}",metal,.316)
+            hand.prism([at(x,y,depth) for x,y in ((-width*.44,-.046),(width*.44,-.046),
+                         (width*.48,.046),(width,length*.79),(0,length),(-width,length*.79),
+                         (-width*.48,.046))],out*.009,dark)
+            hand.beam(at(0,.065,depth+.01),at(0,length*.791,depth+.01),width*.48,.003,CHAMPAGNE,out)
+        hand = w.batch(f"Salon second {i}",.21,.37)
+        hand.beam(at(0,-.099,.996),at(0,.364,.996),.008,.006,garnet,out)
+        hand.band(at(0,-.087,.996),.022,.008,.008,garnet,16,out)
+
+    # A small teaspoon rests across the rim of each saucer. The lamps
+    # have a pull switch and tiny turned bead at its end.
+    silver = w.batch("Cafe silver",.716,.283)
+    for s in (-1,1):
+        table = Vector((s*3.85,0,-1.65))
+        spoon = table+Vector((-.202*s,.863,.241))
+        silver.beam(spoon-RIGHT*.106,spoon+RIGHT*.052,.012,.006,"#dad8c7",UP)
+        silver.beam(spoon-RIGHT*.114,spoon-RIGHT*.061,.017,.006,"#dad8c7",UP)
+        ring = []
+        for h,r in ((-.004,.57),(.0,1.),(.003,1.),(.001,.49)):
+            ring.append([spoon+RIGHT*(.077+r*.033*cos(j*tau/14))+FRONT*(r*.019*sin(j*tau/14))+UP*h for j in range(14)])
+        silver.loft(ring,"#ede6cd")
+        c = table + RIGHT*(.19*s)+FRONT*.066
+        case.lathe(c,[(.003,1.026),(.003,1.213)],GILT,7)
+        case.lathe(c,[(.009,.999),(.016,1.013),(.008,1.028)],CHAMPAGNE,10)
+        for j in range(13):
+            detail.lathe(c+UP*(1.039+.013*j),[(.004,-.004),(.005,.001),(.002,.006)],CHAMPAGNE,6)

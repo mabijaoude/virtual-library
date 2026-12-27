@@ -1,13 +1,16 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ResolvedQuality, WorldDefinition } from "./types";
+import { createRockShade } from "./polarShade";
+import { RoomClock } from "./roomTime";
+import { clearSurveyLane, planetWeather, regolithLight, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LunarSurveyRover } from "./LunarRover";
-import { cloudSurface, cloudVertex, dustLane, skyVertex } from "./arkshipSky";
-import { createLunarTerrain, createLunarTracks, createRegolithGrain, lunarHeight, lunarSurfaceSampler, LUNAR_ROVER } from "./lunarTerrain";
+import { cloudSurface, cloudVertex, dustLane, ringSurface, ringVertex, satelliteSurface, skyVertex } from "./arkshipSky";
+import { planetPosition, satellitePosition } from "./starboard";
+import { createLunarTerrain, createLunarTracks, createRegolithGrain, lunarSurfaceSampler } from "./lunarTerrain";
 
-const arkshipClock = { elapsed: 0 };
 const LUNAR_EXTERIOR_LAYER = 2;
 
 export const ARKSHIP_EXTERIOR_DESIGN = {
@@ -32,6 +35,13 @@ export function LunarExterior({ world, quality, reducedMotion }: {
   quality: ResolvedQuality;
   reducedMotion: boolean;
 }) {
+  const time = useContext(RoomClock);
+  const location = useMemo(() => ({ value: surveyPosition(surveyDistance(0), new THREE.Vector2()) }), []);
+  const shade = useMemo(() => createRockShade(quality === "lite"), [quality]);
+  useEffect(() => () => shade.texture.dispose(), [shade]);
+  const illumination = useMemo(() => regolithLight(location, shade.texture), [location, shade]);
+  const tracksLight = useMemo(() => regolithLight(location, shade.texture, true), [location, shade]);
+  const weather = useMemo(() => planetWeather(time), [time]);
   const sourceMaps = useTexture({
     color: "/worlds/assets/exteriors/lunar-surface-color.webp",
     earth: "/worlds/assets/exteriors/earth-blue-marble.webp"
@@ -76,12 +86,16 @@ export function LunarExterior({ world, quality, reducedMotion }: {
     return () => camera.layers.disable(LUNAR_EXTERIOR_LAYER);
   }, [camera, quality]);
 
-  useFrame(({ clock }, delta) => {
-    if (!reducedMotion && earth.current) {
-      earth.current.rotation.y += delta * 0.009;
-      earth.current.rotation.z = Math.sin(clock.elapsedTime * 0.045) * 0.006;
-    }
-  });
+  useFrame(() => {
+    surveyPosition(surveyDistance(time.value), location.value);
+    if (!earth.current) return;
+    // The observatory is too small to produce visible parallax on Earth.
+    earth.current.position.copy(camera.position);
+    earth.current.position.x += 7.2;
+    earth.current.position.y += 12.08;
+    earth.current.position.z -= 126;
+    earth.current.rotation.y = -.78 + time.value * .007;
+  }, -1);
 
   return (
     <group ref={exterior} raycast={() => null}>
@@ -93,7 +107,7 @@ export function LunarExterior({ world, quality, reducedMotion }: {
       <group ref={earth} position={[7.2, 13.9, -126]} rotation-y={-0.78} renderOrder={-3}>
         <mesh>
           <sphereGeometry args={[4.2, quality === "cinematic" ? 64 : 36, quality === "cinematic" ? 40 : 24]} />
-          <meshStandardMaterial map={maps.earth} color="#dcecf3" roughness={0.92} metalness={0} emissive="#9dcaf5" emissiveMap={maps.earth} emissiveIntensity={0.75} fog={false} />
+          <meshStandardMaterial map={maps.earth} onBeforeCompile={weather} color="#dcecf3" roughness={0.92} metalness={0} emissive="#9dcaf5" emissiveMap={maps.earth} emissiveIntensity={0.75} fog={false} />
         </mesh>
         <mesh scale={1.045}>
           <sphereGeometry args={[4.2, quality === "cinematic" ? 56 : 32, quality === "cinematic" ? 36 : 20]} />
@@ -109,14 +123,14 @@ export function LunarExterior({ world, quality, reducedMotion }: {
         </mesh>
       </group>
       <mesh name="Continuous lunar ground" geometry={terrain} receiveShadow frustumCulled={false}>
-        <meshStandardMaterial map={maps.color} bumpMap={maps.grain} bumpScale={0.12}
+        <meshStandardMaterial map={maps.color} onBeforeCompile={illumination} bumpMap={maps.grain} bumpScale={0.12}
           vertexColors roughness={1} metalness={0} envMapIntensity={0} color="#a6a7a5" fog={false} />
       </mesh>
       <mesh name="Survey rover wheel trails" geometry={tracks}>
-        <meshStandardMaterial color="#53534f" roughness={1} transparent opacity={0.32}
+        <meshStandardMaterial color="#53534f" onBeforeCompile={tracksLight} roughness={1} transparent opacity={0.48}
           depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} fog={false} />
       </mesh>
-      <LunarRockField quality={quality} height={surfaceHeight} />
+      <LunarRockField quality={quality} height={surfaceHeight} shade={shade} maps={maps} />
       <LunarSurveyRover quality={quality} reducedMotion={reducedMotion} />
       <LunarLandingBeacons reducedMotion={reducedMotion} height={surfaceHeight} />
       <mesh position={[0, 2.95, -10.72]} renderOrder={1}>
@@ -131,7 +145,12 @@ export function LunarExterior({ world, quality, reducedMotion }: {
   );
 }
 
-function LunarRockField({ quality, height }: { quality: ResolvedQuality; height: (x: number, z: number) => number }) {
+function LunarRockField({ quality, height, shade, maps }: {
+  quality: ResolvedQuality;
+  height: (x: number, z: number) => number;
+  shade: ReturnType<typeof createRockShade>;
+  maps: { color: THREE.Texture; grain: THREE.Texture };
+}) {
   const rocks = useRef<THREE.InstancedMesh>(null);
   const contacts = useRef<THREE.Mesh>(null);
   const contactMap = useMemo(() => {
@@ -149,6 +168,7 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
   const count = quality === "cinematic" ? 260 : quality === "balanced" ? 170 : 96;
   useEffect(() => {
     if (!rocks.current) return;
+    shade.clear();
     const random = seededRandom(19721211);
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
@@ -158,9 +178,10 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
     for (let index = 0; index < count; index += 1) {
       const z = -12 - Math.pow(random(), 1.5) * 175;
       const spread = 20 + (-z - 18) * 0.46;
-      const x = (random() - 0.5) * spread;
-      const y = height(x, z);
+      const seedX = (random() - 0.5) * spread;
       const size = 0.07 + random() * (index < 14 ? 1.18 : 0.34);
+      const x = clearSurveyLane(seedX, z, size);
+      const y = height(x, z);
       position.set(x, y + size * 0.18, z);
       quaternion.setFromEuler(new THREE.Euler(random() * Math.PI, random() * Math.PI, random() * Math.PI));
       scale.set(size * (0.72 + random() * 0.7), size * (0.42 + random() * 0.46), size * (0.74 + random() * 0.72));
@@ -174,9 +195,10 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
         vertex.fromBufferAttribute(vertices, v).applyMatrix4(matrix);
         support = Math.max(support, height(vertex.x, vertex.z) - vertex.y);
       }
-      position.y = support - size * 0.08;
+      position.y = support - Math.min(.112, size * .225);
       matrix.compose(position, quaternion, scale);
       rocks.current.setMatrixAt(index, matrix);
+      if (z > -91) shade.draw(rocks.current.geometry, matrix);
       const start = shadowPositions.length / 3;
       for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
         const px = x + (col - 1) * size * 1.35, pz = z + (row - 1) * size * 1.1;
@@ -185,13 +207,7 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
         if (row < 2 && col < 2) { const a = start + row * 3 + col; shadowIndices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
       }
     }
-    const footprintStart = shadowPositions.length / 3;
-    for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
-      const x = LUNAR_ROVER.x + (col - 1) * 1.5, z = LUNAR_ROVER.z + (row - 1) * 1.5;
-      shadowPositions.push(x, height(x, z) + 0.025, z);
-      shadowUvs.push(col / 2, row / 2);
-      if (row < 2 && col < 2) { const a = footprintStart + row * 3 + col; shadowIndices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
-    }
+    shade.texture.needsUpdate = true;
     rocks.current.instanceMatrix.needsUpdate = true;
     const contactGeometry = new THREE.BufferGeometry();
     contactGeometry.setAttribute("position", new THREE.Float32BufferAttribute(shadowPositions, 3));
@@ -199,12 +215,12 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
     contactGeometry.setIndex(shadowIndices);
     if (contacts.current) contacts.current.geometry = contactGeometry;
     return () => contactGeometry.dispose();
-  }, [count, height]);
+  }, [count, height, shade]);
   return (
     <>
       <instancedMesh ref={rocks} args={[undefined, undefined, count]} frustumCulled={false}>
         <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial color="#85847f" roughness={1} metalness={0} envMapIntensity={0} />
+        <meshStandardMaterial map={maps.color} bumpMap={maps.grain} bumpScale={.032} color="#b8b6af" roughness={1} metalness={0} envMapIntensity={0} />
       </instancedMesh>
       <mesh ref={contacts} name="Regolith rock contact shading" frustumCulled={false}>
         <meshBasicMaterial map={contactMap} color="#111211" transparent opacity={0.65} depthWrite={false}
@@ -216,10 +232,11 @@ function LunarRockField({ quality, height }: { quality: ResolvedQuality; height:
 
 function LunarLandingBeacons({ reducedMotion, height }: { reducedMotion: boolean; height: (x: number, z: number) => number }) {
   const markers = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
+  const time = useContext(RoomClock);
+  useFrame(() => {
     if (!markers.current || reducedMotion) return;
     markers.current.children.forEach((marker, index) => {
-      marker.children[1]?.scale.setScalar(0.78 + Math.max(0, Math.sin(clock.elapsedTime * 1.45 - index * 0.72)) * 0.34);
+      marker.children[1]?.scale.setScalar(0.78 + Math.max(0, Math.sin(time.value * 1.45 - index * 0.72)) * 0.34);
     });
   });
   return (
@@ -285,30 +302,6 @@ const arkshipAtmosphereFragmentShader = `
   }
 `;
 
-const arkshipRingVertexShader = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const arkshipRingFragmentShader = `
-  varying vec2 vUv;
-  void main() {
-    float radius = length(vUv - vec2(0.5)) * 2.0;
-    float bandPosition = clamp((radius - 0.7333) / 0.2667, 0.0, 1.0);
-    float edge = smoothstep(0.0, 0.07, bandPosition) * (1.0 - smoothstep(0.91, 1.0, bandPosition));
-    float fineBands = 0.55 + 0.28 * sin(bandPosition * 118.0) + 0.14 * sin(bandPosition * 287.0);
-    float division = smoothstep(0.018, 0.055, abs(bandPosition - 0.57));
-    vec3 innerColor = vec3(0.42, 0.48, 0.58);
-    vec3 outerColor = vec3(0.72, 0.66, 0.54);
-    vec3 color = mix(innerColor, outerColor, bandPosition) * (0.78 + fineBands * 0.22);
-    float alpha = edge * division * (0.31 + fineBands * 0.28);
-    gl_FragColor = vec4(color, alpha);
-  }
-`;
-
 export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   world: WorldDefinition;
   quality: ResolvedQuality;
@@ -344,7 +337,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   useEffect(() => () => Object.values(maps).forEach((texture) => texture.dispose()), [maps]);
 
   const seed = world.exterior.kind === "deep-space" ? world.exterior.starSeed : 1;
-  const voyageSeconds = world.exterior.kind === "deep-space" ? world.exterior.voyageSeconds : 480;
+  const time = useContext(RoomClock);
   const stars = useMemo(() => createStarField(seed, ARKSHIP_EXTERIOR_DESIGN.starCount[quality], false), [quality, seed]);
   const nearField = useMemo(() => createNearField(seed + 17, ARKSHIP_EXTERIOR_DESIGN.nearFieldCount[quality]), [quality, seed]);
   const travelStreaks = useMemo(() => createTravelStreaks(seed + 43, ARKSHIP_EXTERIOR_DESIGN.travelStreakCount[quality]), [quality, seed]);
@@ -371,18 +364,20 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   const nearRef = useRef<THREE.Points>(null);
   const streakRef = useRef<THREE.Mesh>(null);
   const planetRef = useRef<THREE.Group>(null);
-  const clouds = useMemo(() => ({ bands: { value: maps.planet }, drift: { value: 0 } }), [maps.planet]);
+  const moonRef = useRef<THREE.Mesh>(null);
+  const satellite = useMemo(() => ({ value: satellitePosition(0, new THREE.Vector3()) }), []);
+  const moonUniforms = useMemo(() => ({ satellite }), [satellite]);
+  const clouds = useMemo(() => ({ satellite, bands: { value: maps.planet }, drift: { value: 0 } }), [satellite, maps.planet]);
   const nebulaNear = useRef<THREE.Mesh>(null);
   const nebulaFar = useRef<THREE.Mesh>(null);
 
-  useFrame((_, delta) => {
-    if (reducedMotion) return;
-    arkshipClock.elapsed = (arkshipClock.elapsed + Math.min(delta, 0.05)) % voyageSeconds;
-    const planetPhase = (arkshipClock.elapsed / ARKSHIP_EXTERIOR_DESIGN.planetPassSeconds + ARKSHIP_EXTERIOR_DESIGN.planetStartPhase) % 1;
-    const pulsePhase = (arkshipClock.elapsed % ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds) / ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds;
+  useFrame((_, frame) => {
+    const t = time.value;
+    const delta = reducedMotion ? 0 : Math.min(frame, .1);
+    const pulsePhase = (t % ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds) / ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds;
     const pulse = 1 + Math.pow(Math.sin(pulsePhase * Math.PI), 8) * ARKSHIP_EXTERIOR_DESIGN.travelPulseStrength;
     const position = nearRef.current?.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (position) {
+    if (position && delta > 0) {
       for (let index = 0; index < position.count; index += 1) {
         // The library is a midships observation gallery. Stars travel laterally
         // across its side windows instead of rushing toward the camera like a
@@ -394,7 +389,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
       position.needsUpdate = true;
     }
     const streakPosition = streakRef.current?.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (streakPosition) {
+    if (streakPosition && delta > 0) {
       for (let index = 0; index < streakPosition.count / 6; index += 1) {
         const firstVertex = index * 6;
         const headX = streakPosition.getX(firstVertex);
@@ -411,16 +406,18 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
       streakPosition.needsUpdate = true;
     }
     if (starsRef.current) {
-      starsRef.current.rotation.z = Math.sin(arkshipClock.elapsed * 0.011) * 0.004;
-      starsRef.current.rotation.y = Math.sin(arkshipClock.elapsed * 0.006) * 0.008;
+      starsRef.current.rotation.z = Math.sin(t * 0.011) * 0.004;
+      starsRef.current.rotation.y = Math.sin(t * 0.006) * 0.008;
     }
     if (planetRef.current) {
-      planetRef.current.position.x = 54 - planetPhase * 108;
-      planetRef.current.position.y = 23 + Math.sin(planetPhase * Math.PI * 2) * 3.5;
-      clouds.drift.value += delta * 0.002;
+      const design = ARKSHIP_EXTERIOR_DESIGN;
+      planetPosition(t, design.planetPassSeconds, design.planetStartPhase, planetRef.current.position);
+      clouds.drift.value = t * .002;
+      satellitePosition(t, satellite.value);
+      moonRef.current?.position.copy(satellite.value);
     }
-    if (nebulaNear.current) nebulaNear.current.position.x = -34 + Math.sin(arkshipClock.elapsed * 0.018) * 18;
-    if (nebulaFar.current) nebulaFar.current.position.x = 24 - Math.sin(arkshipClock.elapsed * 0.011) * 9;
+    if (nebulaNear.current) nebulaNear.current.position.x = -34 + Math.sin(t * 0.018) * 18;
+    if (nebulaFar.current) nebulaFar.current.position.x = 24 - Math.sin(t * 0.011) * 9;
   });
 
   return (
@@ -455,7 +452,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
           )}
         </>
       )}
-      <group ref={planetRef} position={[0, 23, -250]} scale={1.48} rotation-z={-0.22}>
+      <group ref={planetRef} position={[0, 25, -250]} scale={1.48} rotation={[-.31, 0, -.22]}>
         <mesh renderOrder={-3}>
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
           <shaderMaterial vertexShader={cloudVertex} fragmentShader={cloudSurface} uniforms={clouds} toneMapped={false} />
@@ -464,16 +461,14 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
           <shaderMaterial vertexShader={arkshipAtmosphereVertexShader} fragmentShader={arkshipAtmosphereFragmentShader} transparent side={THREE.BackSide} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
         </mesh>
-        <mesh rotation-x={Math.PI / 2.7} rotation-z={0.26} renderOrder={-3}>
+        <mesh rotation-x={Math.PI / 2} renderOrder={-3}>
           <ringGeometry args={[22, 30, ARKSHIP_EXTERIOR_DESIGN.ringSegments[quality]]} />
-          <shaderMaterial vertexShader={arkshipRingVertexShader} fragmentShader={arkshipRingFragmentShader} transparent side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
+          <shaderMaterial vertexShader={ringVertex} fragmentShader={ringSurface} transparent side={THREE.DoubleSide} forceSinglePass depthWrite={false} toneMapped={false} />
         </mesh>
-        {quality !== "lite" && (
-          <mesh position={[-31, 7, -8]} renderOrder={-3}>
-            <sphereGeometry args={[2.3, quality === "cinematic" ? 32 : 24, quality === "cinematic" ? 20 : 16]} />
-            <meshStandardMaterial color="#8593a1" roughness={0.94} emissive="#111b25" emissiveIntensity={0.16} fog={false} />
-          </mesh>
-        )}
+        <mesh ref={moonRef} renderOrder={-3}>
+          <sphereGeometry args={[2.3, quality === "cinematic" ? 32 : 20, quality === "cinematic" ? 20 : 12]} />
+          <shaderMaterial vertexShader={cloudVertex} fragmentShader={satelliteSurface} uniforms={moonUniforms} toneMapped={false} />
+        </mesh>
         <directionalLight position={[-42, 32, 28]} color="#b7d6ef" intensity={quality === "cinematic" ? 1.35 : 1.12} />
         <directionalLight position={[34, -12, 18]} color="#715c8e" intensity={0.32} />
       </group>
@@ -483,7 +478,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
       <points ref={nearRef} geometry={nearField.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
         <pointsMaterial color="#c7e7f3" size={quality === "lite" ? 0.11 : quality === "balanced" ? 0.15 : 0.18} sizeAttenuation transparent opacity={0.78} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} toneMapped={false} />
       </points>
-      <ArkshipExteriorHull world={world} quality={quality} />
+      <ArkshipExteriorHull world={world} />
       <mesh position={[-0.25, 3.25, -10.84]} renderOrder={1}>
         <planeGeometry args={[23.0, 4.92]} />
         <meshPhysicalMaterial color="#6e9cb0" transparent opacity={0.07} roughness={0.07} metalness={0.04} clearcoat={1} clearcoatRoughness={0.04} depthWrite={false} side={THREE.DoubleSide} />
@@ -492,9 +487,8 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   );
 }
 
-function ArkshipExteriorHull({ world, quality }: { world: WorldDefinition; quality: ResolvedQuality }) {
+function ArkshipExteriorHull({ world }: { world: WorldDefinition }) {
   const panelCenters = [-9.2, -4.6, 0, 4.6, 9.2];
-  const navigationLights = quality === "lite" ? [-8, 0, 8] : [-10, -6, -2, 2, 6, 10];
   return (
     <group raycast={() => null}>
       <mesh position={[-0.25, -0.35, -14.1]} receiveShadow>
@@ -521,33 +515,7 @@ function ArkshipExteriorHull({ world, quality }: { world: WorldDefinition; quali
           </mesh>
         </group>
       ))}
-      {[-11.7, -6, -0.3, 5.4, 11.1].map((x) => (
-        <group key={`rib-${x}`} position={[x, 0.98, -12.35]}>
-          <mesh rotation-z={x < 0 ? -0.18 : 0.18}>
-            <boxGeometry args={[0.22, 1.55, 0.3]} />
-            <meshStandardMaterial color="#708792" roughness={0.3} metalness={0.88} />
-          </mesh>
-          <mesh position={[0, 0.72, -0.12]}>
-            <boxGeometry args={[1.05, 0.12, 0.22]} />
-            <meshStandardMaterial color="#8ea2ad" emissive="#195567" roughness={0.35} metalness={0.42} />
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[-7.4, 2.2, -14.2]}>
-        <cylinderGeometry args={[0.1, 0.16, 4.0, 14]} />
-        <meshStandardMaterial color={world.scene.metal} roughness={0.3} metalness={0.86} />
-      </mesh>
-      <mesh position={[-7.4, 4.15, -14.2]} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[0.72, 0.055, 10, 40]} />
-        <meshStandardMaterial color="#738c98" roughness={0.28} metalness={0.88} />
-      </mesh>
-      {navigationLights.map((x, index) => (
-        <mesh key={x} position={[x, 1.25, -10.98]}>
-          <sphereGeometry args={[0.07, 10, 8]} />
-          <meshBasicMaterial color={index % 2 ? world.scene.accent : world.scene.secondary} toneMapped={false} />
-        </mesh>
-      ))}
-      <pointLight position={[-7.4, 3.45, -13.2]} color="#6ed5e7" intensity={0.45} distance={8} decay={2} />
+      {/* The outer flange carries the bolted optical guides in both GLB tiers. */}
     </group>
   );
 }

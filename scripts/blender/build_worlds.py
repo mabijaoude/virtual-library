@@ -696,6 +696,7 @@ def build_gothic() -> None:
         (-7.45, 0, 3, math.pi / 2, 3.9),
         (-7.45, 0, 9, math.pi / 2, 3.9),
     ], (-1.8, 1.82, 9.2))
+    add_collider("LECTERN", (-.727, .727, -12.417, -10.963))
     for side in (-1,1):
         x = side*pier_x
         for i,z in enumerate(pier_z):
@@ -1314,7 +1315,13 @@ def assemble_world(world: str) -> None:
     if additions.is_file():
         import runpy
         runpy.run_path(str(additions))["furnish"](workshop)
+    if world == "alexandria":
+        from rooms.seabird import NAME, flight_study
+        flight_study(workshop)
     workshop.finish()
+    if world == "alexandria":
+        bpy.data.objects[NAME].hide_viewport = True
+        bpy.data.objects[NAME].hide_render = True
     orient_scene_for_gltf()
     bpy.context.scene["worldId"] = world
     bpy.context.scene["pipeline"] = "scripts/blender/build_worlds.py"
@@ -1324,6 +1331,9 @@ def assemble_world(world: str) -> None:
 def export_world(world: str) -> None:
     if bpy.context.scene.get("worldId") != world:
         raise ValueError("Open the intended world before exporting")
+    if world == "alexandria":
+        from rooms.seabird import NAME, export_flight_study
+        export_flight_study(bpy.data.objects[NAME], ROOT / "src" / "worlds" / "seabird.json")
     export_glb(OUTPUT / f"{world}-cinematic.raw.glb", True)
     export_glb(OUTPUT / f"{world}-lite.raw.glb", False)
     print(f"Built {world}: {len(bpy.data.objects)} objects, {len(bpy.data.materials)} materials")

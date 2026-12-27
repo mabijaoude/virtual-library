@@ -1,5 +1,6 @@
 import { AssetWorld } from "./AssetWorld";
 import { ModernMuseumExterior } from "./ModernExterior";
+import { campusSurfaces } from "./campus";
 import { getWorld } from "./registry";
 import type { WorldEnvironmentProps } from "./types";
 
@@ -9,6 +10,7 @@ export default function ModernWorld(props: WorldEnvironmentProps) {
   return (
     <AssetWorld
       world={world}
+      surfaces={campusSurfaces}
       {...props}
       exterior={(
         <ModernMuseumExterior

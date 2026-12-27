@@ -29,6 +29,8 @@ def furnish(w):
     arcade(stone, trim, glaze, fine, stucco)
     portal(stone, trim, glaze, stucco)
     terrace(w)
+    pergolas(w)
+    butterflies(w)
 
 
 def fountain(stone, trim, glaze, fine):
@@ -327,3 +329,133 @@ def terrace(w):
                 q - p,
             )
             detail.lathe(q + out * 0.021, [(0.018, -0.002), (0.009, 0.082)], "#b8a4cc", 6, q - p)
+
+
+def pergolas(w):
+    """Twin grape walks behind the cypresses. Leave the long garden axis open."""
+    frame = w.batch("Chestnut pergolas", rough=0.82)
+    foliage = w.batch("Grapevine canopy", rough=0.9)
+    fruit = w.batch("Late summer fruit", rough=0.64, detail=True)
+    roses = w.batch("Damask roses", rough=0.84)
+    brass = w.batch("Loggia door rosettes", 0.63, 0.41)
+    rng = Random(407)
+    timber = ["#795133", "#795334", "#724728", "#895f39"]
+    greens = ["#64803b", "#606e29", "#789036", "#556731", "#a3a64a", "#89903b"]
+    soil = -0.18
+    # A folded blade with a small central keel, in a vertical or oblique plane.
+    def blade(batch, p, d, side, size, pigment):
+        point = p + d * size
+        mid = p.lerp(point, 0.46)
+        wing = side * (size * 0.43)
+        normal = d.cross(side).normalized() * (size * 0.16)
+        batch.add([p, mid + wing, point, mid - wing, mid + normal, mid - normal * 0.16],
+                  [(0,1,4), (1,2,4), (2,3,4), (3,0,4), (1,0,5), (2,1,5), (3,2,5), (0,3,5)], pigment)
+
+    for sign in (-1, 1):
+        for z in (-19.2, -20.96):
+            frame.box((sign * 6.5, 2.448, z), (6.93, 0.2, 0.18), "#634027")
+            for x in (3.34, 6.5, 9.66):
+                center = Vector((sign * x, soil, z))
+                frame.box(center + UP * 1.28, (0.171, 2.56, 0.171), rng.choice(timber))
+                frame.lathe(center, [(0.211, 0), (0.211, 0.122), (0.155, 0.205), (0.152, 0.355),
+                                     (0.172, 0.38), (0.156, 0.411)], LIMESTONE, 8)
+                frame.box(center + UP * 2.475, (0.276, 0.132, 0.276), "#9e6c46")
+                for side in (-1,1):
+                    if (x < 4 and side == -1) or (x > 9 and side == 1):
+                        continue
+                    frame.beam(center + UP * 1.94, center + UP * 2.59 + RIGHT * (sign * side * 0.63),
+                               0.117, 0.124, "#6f452a")
+                # Gnarled vines anchored at the stone foot wrap the upright.
+                path = [center + UP * (t * 2.93) + Vector((.177*cos(t*8.9),0,.169*sin(t*8.9))) for t in [k/14 for k in range(15)]]
+                frame.tube(path, 0.042, "#503822", FRONT, 6)
+                for i in range(4, 14):
+                    for k in range(4):
+                        a = rng.uniform(0,tau)
+                        d = Vector((cos(a),rng.uniform(-.43,.69),sin(a))).normalized()
+                        blade(foliage, path[i], d, d.cross(UP).normalized(), rng.uniform(.14,.368), rng.choice(greens))
+        for j in range(16):
+            x = sign * (3.237 + j * 0.435)
+            frame.box((x, 2.588, -20.08), (0.106, 0.157, 2.584), rng.choice(timber))
+            for k in range(6):
+                z = -21.16 + k * 0.401
+                if (j+2*k) % 11 == 4:
+                    continue
+                p = Vector((x + rng.uniform(-0.07,0.07), 2.689 + rng.uniform(-.034,.054), z))
+                for m in range(6):
+                    a = tau * m / 6 + rng.uniform(-.35,.35)
+                    d = Vector((cos(a),rng.uniform(-.77,.81),sin(a))).normalized()
+                    blade(foliage, p, d, d.cross(UP).normalized(), rng.uniform(.275,.541), rng.choice(greens))
+                if k >= 4:
+                    drop = rng.uniform(.11,.71)
+                    q = p + FRONT * .149 - UP * drop
+                    foliage.beam(p, q, .018, .021, "#70522f")
+                    for m in range(6):
+                        a = tau * m / 6
+                        d = Vector((cos(a),-.91,sin(a))).normalized()
+                        blade(foliage, p.lerp(q,m/6), d, d.cross(UP).normalized(), rng.uniform(.12,.281), rng.choice(greens))
+                    if k == 5 and j % 3 == 1:
+                        for b in range(15):
+                            center = q + Vector((.056*cos(2.4*b), -b*.014, .052*sin(2.4*b))) * (1.0 - b*.018)
+                            fruit.lathe(center, [(.009,-.038),(.036,0),(.008,.035)], "#72516a" if b % 2 else "#432f49", 5)
+        # Seat in the shade, facing the distant hills.
+        for x in [4.91,8.08]:
+            frame.box((sign*x,.307,-20.15),(2.11,.1,.54), CREAM)
+            for side in (-1,1):
+                frame.box((sign*x+side*.81,.046,-20.15),(.19,.46,.44),SERENA)
+        for k in range(5):
+            frame.box((sign * 6.5, 2.689, -21.011+k*.46), (6.86, .073, .062), "#91643e")
+
+        # Continue the two existing earthenware urns above the rim.
+        origin = Vector((4.1*sign,.49,-15))
+        roses.lathe(origin, [(.174,-.019),(.214,.122)], "#453524", 16)
+        for j in range(28):
+            a = j * 2.4
+            d = Vector((cos(a),0,sin(a)))
+            cross = d.cross(UP)
+            leaf = rng.choice(["#466134","#547038","#66894b","#344e2a"])
+            end = origin + UP * rng.uniform(.391,1.02) + d * rng.uniform(.192,.583)
+            elbow = origin.lerp(end,.56) + UP*.102
+            roses.tube([origin, elbow, end], .013, leaf, cross, 5)
+            for k in range(5):
+                u = k * .127 + .32
+                p = origin.lerp(elbow, u/.56) if u <= .56 else elbow.lerp(end, (u-.56)/.44)
+                side = (-1)**k
+                blade(roses, p, (d + cross * side + UP * .45).normalized(),
+                      (d - cross * side).normalized(), rng.uniform(.135,.256), leaf)
+            shade = rng.choice(["#bb4157","#e07272","#ac2e41","#ea8f89","#ebc5a3"])
+            size = rng.uniform(.79,1.16)
+            roses.lathe(end, [(.015,-.07*size),(.073*size,-.024),(.062*size,.027),(.019,.057)], shade, 8, d + UP*.66)
+            for k in range(4):
+                t = tau * k / 4
+                blade(roses, end, (d + cross*cos(t) + UP*sin(t)).normalized(), cross, .104 * size, shade)
+
+        # Bronze bosses, rivets and escutcheons set into the existing doors.
+        for y in (.459,1.85,2.31,3.996):
+            for x in (.16,1.69):
+                brass.lathe((sign*x,y,10.568),[(.056,-.039),(.057,-.011),(.012,.015)],GILT,10,FRONT)
+        for y in (1.15,3.15):
+            p = Vector((sign*.925,y,10.599))
+            brass.band(p,.193,.02,.025,BRONZE,24,FRONT)
+            for j in range(10):
+                a = j * tau / 10
+                brass.box(p + Vector((.108*cos(a),.108*sin(a),-.014)),(.116,.046,.023),GILT,(0,0,a))
+            brass.lathe(p,[(.042,-.049),(.067,-.024),(.062,.011)],BRONZE,12,FRONT)
+
+
+def butterflies(w):
+    """Orange tips visiting the sill and small whites on the terrace roses."""
+    wings = w.batch("Garden whites", 0.02, 0.88)
+    for side in (-1, 1):
+        for x, y, z in [(4.24, 2.16, -11.63), (3.89, 1.68, -14.54)]:
+            p = Vector((x*side,y,z))
+            wings.lathe(p, [(.001,-.016),(.0026,.001),(.002,.012)], "#684335", 6)
+            for s in (-1, 1):
+                def point(a,b):
+                    return p + Vector((s*a, b, a*.22))
+                def patch(points, color):
+                    wings.prism([point(a*.001, b*.001) for a,b in points], (0,0,.0014), color)
+                patch([(0,6),(27,26),(23,3),(11,-4),(2,-2)], "#fff5b7")
+                patch([(27,26),(37,29),(41,21),(38,12),(23,3)], "#ee8f21" if z>-13 else "#fffde0")
+                patch([(37,29),(41,27),(44,18),(38,12),(41,21)], "#483932")
+                patch([(0,-2),(20,0),(31,-10),(26,-19),(12,-21),(1,-11)], "#fff8d6")
+                wings.beam(point(.001,.009),point(.009,.021),.001,.001,"#473728")

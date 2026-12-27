@@ -11,10 +11,12 @@ import type { ResolvedQuality } from "./types";
 
 const hooks = vi.hoisted(() => ({
   effects: [] as SceneTestHooks["effects"], frames: [] as SceneTestHooks["frames"],
+  time: { value: 0 },
   textures: new Map<string, THREE.Texture>()
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
+  useContext: () => hooks.time,
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useLayoutEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
@@ -43,6 +45,7 @@ function textureFor(url: string) {
   return hooks.textures.get(url)!;
 }
 afterEach(() => {
+  hooks.time.value = 0;
   cleanups.splice(0).forEach((cleanup) => cleanup());
   hooks.textures.forEach((texture) => texture.dispose());
   hooks.textures.clear();
@@ -173,6 +176,28 @@ describe.each(["lite", "cinematic"] as const)("%s Lunar observatory furniture", 
     expect(new THREE.Box3().setFromObject(chairs[0]).intersectsBox(new THREE.Box3().setFromObject(chairs[1]))).toBe(false);
   });
 
+  it("keeps the satellite on its tilted orbit and the scan line on the globe", () => {
+    const scene = mountObservatory(quality, false);
+    const projection = scene.root.getObjectByName("Earthwatch orbital display")!;
+    const ring = projection.getObjectByName("Polar orbit")!;
+    const craft = projection.getObjectByName("Earthwatch satellite")!;
+    const scan = projection.getObjectByName("Earthwatch scan")!;
+    const origin = craft.getWorldPosition(new THREE.Vector3());
+    for (const seconds of [.5, 2, 7, 12, 15, 39, 105]) {
+      hooks.time.value = seconds;
+      scene.step(.01, seconds);
+      const position = craft.getWorldPosition(new THREE.Vector3());
+      const local = ring.worldToLocal(position.clone());
+      expect(local.z).toBeCloseTo(0, 7);
+      expect(local.length()).toBeCloseTo(.62, 7);
+      const edge = scan.localToWorld(new THREE.Vector3(.415, 0, 0));
+      expect(projection.worldToLocal(edge).length()).toBeCloseTo(.415, 7);
+      scene.step(1, seconds + 30);
+      expect(craft.getWorldPosition(new THREE.Vector3()).distanceTo(position)).toBeLessThan(1e-7);
+    }
+    expect(craft.getWorldPosition(new THREE.Vector3()).distanceTo(origin)).toBeGreaterThan(.2);
+  });
+
   it("keeps solid furniture out of the animated holographic globe", () => {
     const scene = mountObservatory(quality, false);
     const projection = scene.root.getObjectByName("Projection under test")!;
@@ -182,6 +207,7 @@ describe.each(["lite", "cinematic"] as const)("%s Lunar observatory furniture", 
     const globe = globes[0];
     globe.geometry.computeBoundingSphere();
     for (const elapsed of [0, 3, 12, 40]) {
+      hooks.time.value = elapsed;
       scene.step(.25, elapsed);
       const volume = globe.geometry.boundingSphere!.clone().applyMatrix4(globe.matrixWorld);
       const opaque = sceneParts(scene.root).filter(({ mesh }) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])

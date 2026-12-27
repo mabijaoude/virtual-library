@@ -41,6 +41,8 @@ def furnish(w):
     hoist(metal, rim, warm, alarm, fine)
     register(metal, rim, warm, signal, alarm, furnace, fine)
     floor_plates(floor)
+    rolling_mill(w)
+    pressure_house(w)
 
 
 def shed(metal, rim, sky, furnace, fine):
@@ -389,3 +391,89 @@ def floor_plates(floor):
         for j in range(9):
             p = Vector((side * (j + 1) * 0.249, 0.014, 2.139))
             floor.box(p, (0.069, 0.012, 0.217), BRONZE, (0, -side * pi / 4, 0))
+
+
+def rolling_mill(w):
+    """Two narrow-gauge billet cars on the lower service bridges.
+
+    Each insulated carrier and its hot load have the same rest station.
+    The upper walk is a separate gallery carrying the work lights.
+    """
+    track = w.batch("Transfer track", .42, .53)
+    lamps = w.batch("Gallery lamps", .09, .33, glow=("#92eddc", 1.76))
+    for side, line in [(-1, "West"), (1, "East")]:
+        car = w.batch(line + " billet carrier", .32, .46)
+        load = w.batch(line + " rolling heat", .09, .38, glow=("#ff650d", 3.52))
+        x = side * 16.25
+        for d in (-.339, .339):
+            track.box((x + d, .261, 0), (.091, .087, 44.86), BRIGHT)
+        for sign in (-1, 1):
+            track.box((x, .41, sign * 21.5), (1.065, .398, .188), CRANE)
+            for d in (-.312, .312):
+                track.lathe((x + d, .495, sign * 21.29), [(.147, -.159), (.147, .141)], IRON, 12, FRONT)
+
+        for j in (-5, -3, -1, 1, 3, 5):
+            z = j * 3.53
+            p = Vector((side * 20.151, 4.643, z))
+            track.lathe(p, [(.093, 0), (.093, .296), (.045, .337), (.045, 2.23)], STEEL, 12)
+            shade = p + UP * 2.23 - RIGHT * side * .722
+            track.beam(p + UP * 2.23, shade, .082, .069, STEEL)
+            track.beam(p + UP * 1.861, shade + RIGHT * side * .257, .058, .06, BRIGHT)
+            track.lathe(shade, [(.32, -.238), (.302, -.19), (.091, -.062), (.083, .026)], CU, 16)
+            lamps.lathe(shade, [(.108, -.325), (.209, -.28), (.204, -.225)], BUFF, 16)
+
+        # Frame, paired bogies, axle caps, crush buffers and drive enclosures.
+        car.box((x, .812, 0), (1.091, .266, 4.114), ENAMEL)
+        car.box((x, .962, 0), (1.131, .106, 4.109), BRONZE)
+        for sign in (-1, 1):
+            for z in (sign * 1.651, sign * 1.042):
+                car.lathe((x, .531, z), [(.061, -.534), (.061, .534)], BRIGHT, 10, RIGHT)
+                for d in (-.339, .339):
+                    car.lathe((x+d, .531, z), [(.189, -.102), (.227, -.064), (.227, .067),
+                                                (.189, .103)], STEEL, 20, RIGHT)
+                    car.lathe((x+d*1.393, .531, z), [(.108, -.049), (.108, .053)], CRANE, 12, RIGHT)
+            car.box((x, 1.251, sign * 1.823), (1.061, .651, .431), CRANE)
+            car.box((x, .735, sign * 2.118), (1.101, .213, .229), STEEL)
+            for i in range(-2, 3):
+                car.box((x+.188*i, .74, sign * 2.239), (.085, .172, .019), GOLD, (0,0,.51))
+            car.lathe((x, 1.563, sign * 1.823), [(.092, 0), (.063, .214)], STEEL, 12)
+            load.lathe((x, 1.766, sign * 1.823), [(.083, 0), (.079, .141), (.04, .171)], GOLD, 12)
+
+        # White-hot lengths with oxidised ends behind the open heat shield.
+        for i in range(4):
+            y = 1.122 + .214 * i
+            for d in (-.218, .218):
+                load.box((x+d, y, 0), (.403, .172, 3.166), GOLD if i == 3 else CRANE)
+        for sign in (-1, 1):
+            edge = x + sign * .497
+            for z in (-1.569, -.79, 0, .79, 1.569):
+                car.box((edge, 1.465, z), (.089, 1.034, .081), IRON)
+            for y in (1.021, 1.441, 1.922):
+                car.box((edge, y, 0), (.129, .091, 3.316), BROWN)
+            for i in range(4):
+                z = -1.56 + i * .781
+                car.beam((edge, 1.89, z), (edge, 1.06, z + .779), .062, .069, BRONZE, RIGHT)
+        for z in (-1.56, 0, 1.56):
+            car.box((x, 1.958, z), (1.061, .067, .095), STEEL)
+
+
+
+def pressure_house(w):
+    """Condensate vents just beyond the upper catwalk, clear of both roads."""
+    jacket = w.batch("Copper separators", .37, .49)
+    thimble = w.batch("Valve portholes", .13, .28, glow=("#ff7b32", 1.52))
+    for x, z in ((-21.52, 5.86), (-21.52, -1.08), (21.52, .74)):
+        center = Vector((x, 0, z))
+        jacket.lathe(center, [(1.03, -6.18), (1.03, .788), (.951, 1.08), (.782, 1.31),
+                              (.549, 1.502), (.28, 1.582), (.218, 1.666), (.218, 2.57)], BRONZE, 24)
+        for y in (-3.75, -1.52, -.271, .61, .73):
+            jacket.band(center + UP*y, 1.04, .095, .113, STEEL, 24)
+        for y in (1.713, 2.241, 2.527):
+            jacket.band(center + UP*y, .261, .133, .075, STEEL, 16)
+        thimble.band(center + UP*2.351, .219, .012, .026, GOLD, 16)
+        for k in range(10):
+            a = tau * k / 10
+            n = Vector((cos(a),0,sin(a)))
+            c = center + UP*.184 + n*1.032
+            jacket.lathe(c, [(.176,-.057), (.168,.113)], IRON, 12, n)
+            thimble.lathe(c, [(.132,.103), (.122,.13)], GOLD, 12, n)

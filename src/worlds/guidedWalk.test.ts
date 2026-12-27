@@ -15,6 +15,21 @@ describe.each(WORLDS.map(world => world.id))("%s guided camera", id => {
     return focusPoseForBook({ placement: { bay, slot, row: 2, height: 0.94, width: 0.17 } } as Book, world);
   }
 
+  it("places the sightseeing stop in an open aisle accessible from the entrance and every case", () => {
+    const end = new Vector3(...world.viewpoint.position);
+    expect(end.y).toBe(world.motion.floorHeight);
+    expect(world.viewpoint.label).toMatch(/^Go to the /);
+    expect(cases.some(c => insideShelf(end, c))).toBe(false);
+    const { x, z } = end;
+    expect(world.obstacles.some(o => x > o.minX - WALK_RADIUS && x < o.maxX + WALK_RADIUS &&
+      z > o.minZ - WALK_RADIUS && z < o.maxZ + WALK_RADIUS)).toBe(false);
+    const resolved = resolvePlanarCollisions(end, end, world.bounds, [], WALK_RADIUS, world.walkablePolygon);
+    expect(Math.hypot(x - resolved.x, z - resolved.z)).toBeLessThan(1e-5);
+    for (const from of [entrance, ...cases.map((_, index) => view(index, 6).position)]) {
+      expect(guidedWalk(from, end, world, cases).duration).toBeGreaterThan(0);
+    }
+  });
+
   it("travels to both ends of each case without passing through scenery", () => {
     const p = new Vector3();
     for (let bay = 0; bay < cases.length; bay++) for (const slot of [0, 13]) {

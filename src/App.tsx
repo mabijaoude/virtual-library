@@ -158,6 +158,7 @@ export default function App() {
   const [quietMode, setQuietMode] = useState(false);
   const [roomNotesOpen, setRoomNotesOpen] = useState(false);
   const [bookCueDismissed, setBookCueDismissed] = useState(false);
+  const [atViewpoint, setAtViewpoint] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchPaletteRef = useRef<HTMLDivElement>(null);
   const browserFileInputRef = useRef<HTMLInputElement>(null);
@@ -631,7 +632,16 @@ export default function App() {
     setSceneMode("browse");
   }
 
+  function visitViewpoint() {
+    setDisplaySettingsOpen(false);
+    closeBookDetails();
+    setAtViewpoint(true);
+    setControlsExpanded(false);
+    window.dispatchEvent(new Event("library:visit-viewpoint"));
+  }
+
   function centerRoom() {
+    setAtViewpoint(false);
     closeBookDetails();
     window.dispatchEvent(new Event("library:center-room"));
   }
@@ -650,6 +660,7 @@ export default function App() {
     releaseCursor();
     if (sceneEnabled) beginSceneLoad();
     else setScenePhase("preview");
+    setAtViewpoint(false);
     setWorldId(nextWorld);
     if (selectedId) {
       setFocusId(selectedId);
@@ -823,7 +834,7 @@ export default function App() {
       )}
 
       {quietMode && <button className="quiet-return" type="button" onClick={() => setQuietMode(false)}>Show library controls <span>Esc</span></button>}
-      {!PREVIEW_MODE && sceneInteractionEnabled && !quietMode && !bookCueDismissed && manifest.books.length === 1 && (
+      {!PREVIEW_MODE && sceneInteractionEnabled && !quietMode && !atViewpoint && !bookCueDismissed && manifest.books.length === 1 && (
         <section className="first-book-card" aria-label="Your book">
           <button className="icon-button compact" type="button" title="Dismiss book introduction" onClick={() => setBookCueDismissed(true)}><X size={15} /></button>
           <span>On your shelf</span>
@@ -916,6 +927,7 @@ export default function App() {
             </header>
             <section className="control-group display-preferences" aria-labelledby="explore-controls-title">
               <h2 id="explore-controls-title">Explore</h2>
+              <button type="button" disabled={scenePhase !== "ready"} onClick={visitViewpoint}><MapPin size={17} />{world.viewpoint.label}</button>
               <button type="button" disabled={sceneEnabled && sceneRequested && scenePhase !== "ready"} onClick={() => { setDisplaySettingsOpen(false); centerRoom(); }}><Compass size={17} />Return to the entrance</button>
               <button
                 className="immersive-action"

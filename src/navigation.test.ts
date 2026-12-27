@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { dampPlanarVelocity, isTapGesture, joystickInputFromDelta, movementVectorFromInput, resolvePlanarCollisions, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion } from "./navigation";
+import { dampPlanarVelocity, isTapGesture, joystickInputFromDelta, movementVectorFromInput, resolvePlanarCollisions, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion } from "./navigation";
+
+describe("room framing on rotation", () => {
+  it("keeps the normal perspective on wide windows and tablets", () => {
+    for (const [w, h] of [[1280, 720], [844, 390], [768, 1024], [0, 0]]) {
+      expect(roomFieldOfView(w, h)).toBe(54);
+    }
+  });
+  it("fits the harbor in a phone viewport without stretching narrow screens", () => {
+    const vertical = roomFieldOfView(390, 844);
+    const span = 2 * Math.tan(vertical * Math.PI / 360) * 390 / 844;
+    expect(span * 9.5).toBeGreaterThan(6);
+    expect(vertical).toBeCloseTo(roomFieldOfView(780, 1688));
+    expect(roomFieldOfView(320, 940)).toBe(72);
+    expect(roomFieldOfView(480, 844)).toBeLessThan(vertical);
+  });
+});
 
 describe("isTapGesture", () => {
   it("accepts small pointer jitter and rejects look drags", () => {

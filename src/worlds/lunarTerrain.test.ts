@@ -2,7 +2,8 @@ import { cloneElement, createElement, isValidElement, type ReactElement, type Re
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LunarExterior } from "./SpaceExteriors";
-import { lunarSurfaceSampler } from "./lunarTerrain";
+import { surveyDistance, surveyPosition } from "./polarSurvey";
+import { LUNAR_ROVER, lunarSurfaceSampler } from "./lunarTerrain";
 import { getWorld } from "./registry";
 import { mountTestScene, sceneMeshes, type SceneTestHooks } from "./sceneTestUtils";
 
@@ -12,6 +13,7 @@ const hooks = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
+  useContext: () => ({ value: 0 }),
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); }
 }));
@@ -201,6 +203,38 @@ describe.each(["lite", "balanced", "cinematic"] as const)("%s lunar exterior ter
       expect(Math.abs(axle.dot(chassisAcross))).toBeCloseTo(1, 5);
     }
     expect(Math.max(...supportHeights) - Math.min(...supportHeights)).toBeLessThan(.03);
+  });
+
+  it("keeps tires on the rendered triangles and solar wings clear of rocks for a complete traverse", () => {
+    const point = new THREE.Vector2(), matrix = new THREE.Matrix4();
+    const c = Math.cos(LUNAR_ROVER.yaw), s = Math.sin(LUNAR_ROVER.yaw);
+    let gap = 0, clear = Infinity, speed = 0;
+    const stones: THREE.Box3[] = [];
+    for (let i = 0; i < rocks.count; i++) {
+      rocks.getMatrixAt(i,matrix);
+      stones.push(new THREE.Box3().setFromBufferAttribute(rocks.geometry.getAttribute("position") as THREE.BufferAttribute)
+        .applyMatrix4(matrix.premultiply(rocks.matrixWorld)));
+    }
+    for (let step = 0; step < 560; step++) {
+      const t = step * .2, station = surveyDistance(t);
+      speed = Math.max(speed, Math.abs(station-surveyDistance(t+.2))/.2);
+      surveyPosition(station,point);
+      for (const x of [-1.08,1.08]) for (const z of [-.68,.68]) {
+        const h = sample(point.x + (x*c+z*s)*LUNAR_ROVER.scale, point.y + (z*c-x*s)*LUNAR_ROVER.scale);
+        gap = Math.max(gap, Math.abs(h+1.02));
+      }
+      // A conservative circle encloses both panel tips at all four corners.
+      for (const box of stones) {
+        const x = THREE.MathUtils.clamp(point.x, box.min.x, box.max.x);
+        const z = THREE.MathUtils.clamp(point.y, box.min.z, box.max.z);
+        clear = Math.min(clear,Math.hypot(point.x-x,point.y-z));
+      }
+    }
+    expect(speed).toBeCloseTo(.222,4);
+    expect(gap).toBeLessThan(.022);
+    expect(clear).toBeGreaterThan(2.55);
+    expect(surveyDistance(44)).toBe(surveyDistance(48));
+    expect(surveyDistance(0)).toBe(surveyDistance(112));
   });
 
   it("conforms the actual wheel-trail vertices and triangle interiors to the surface", () => {

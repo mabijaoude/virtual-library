@@ -73,7 +73,9 @@ Start by dragging to look and using the keyboard to walk. For mouse-look navigat
 | `Ctrl+K` / `Cmd+K` | Open search; while reading, search within the book |
 | `Escape` | Close the active panel or leave immersive mode |
 
-**Find on shelf** helps locate a selected book. The question-mark button opens the movement guide, and **Controls** includes a return-to-entrance action.
+**Find on shelf** takes you to a selected book. The question-mark button opens the movement guide.
+
+Each room has a scenic stop under **Controls**. In Alexandria, choose **Go to the harbor** to stand between the columns and watch the sails. You can look around and walk from there. Choose **Return to the entrance** to get back, or **About this room** for details to look for.
 
 ### Touch, comfort, and display
 

@@ -1,3 +1,11 @@
+// The usual 54° vertical lens crops both sides of a tall phone. Aim for
+// at least 36° across, with a 72° vertical cap to limit edge distortion.
+export function roomFieldOfView(width: number, height: number) {
+  if (width <= 0 || height <= 0) return 54;
+  const vertical = 360 / Math.PI * Math.atan(Math.tan(Math.PI / 10) * height / width);
+  return Math.min(72, Math.max(54, vertical));
+}
+
 export type PlanarVector = {
   x: number;
   z: number;

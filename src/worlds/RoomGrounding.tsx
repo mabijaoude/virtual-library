@@ -25,7 +25,6 @@ const FURNITURE: Record<WorldId, readonly Footprint[]> = {
 
 const WINDOW_LIGHT: Partial<Record<WorldId, readonly Footprint[]>> = {
   heritage: [[-5.6, -6.7, 2.4, 4.6, -0.16], [5.6, -6.7, 2.4, 4.6, -0.16]],
-  gothic: [[0, -6.5, 3.8, 7.0]],
   renaissance: [[-4.6, -1.8, 2.8, 8.4, -0.22], [0, -1.8, 2.8, 8.4, -0.22], [4.6, -1.8, 2.8, 8.4, -0.22]],
   lunar: [[-4.5, -5.0, 3.6, 5.8, -0.4], [1.0, -5.0, 3.6, 5.8, -0.4], [6.5, -5.0, 3.6, 5.8, -0.4]],
   arkship: [-8.85, -3.15, 2.55, 8.25].map(z => [8.27, z, 4.35, 5.35, -0.08] as const)
@@ -122,7 +121,7 @@ export function RoomGrounding({ world }: { world: WorldDefinition }) {
       <group key={index} position={[x, 0.028, z]} rotation-y={yaw}>
         <mesh rotation-x={-Math.PI / 2} raycast={() => null}>
           <planeGeometry args={[width, depth]} />
-          <meshBasicMaterial map={mask} color={world.id === "gothic" || world.id === "arkship" ? "#668bc2" : "#ffe2a2"} transparent opacity={world.id === "gothic" ? 0.13 : 0.1} blending={THREE.AdditiveBlending} depthWrite={false} />
+          <meshBasicMaterial map={mask} color={world.id === "arkship" ? "#668bc2" : "#ffe2a2"} transparent opacity={0.1} blending={THREE.AdditiveBlending} depthWrite={false} />
         </mesh>
       </group>
     ))}

@@ -230,27 +230,28 @@ describe("world assets", () => {
     );
     const cycloramaSource = exteriorSource.slice(
       exteriorSource.indexOf("function HarborCyclorama"),
-      exteriorSource.indexOf("type ReliefBox"),
+      exteriorSource.indexOf("function rigMaterial"),
     );
     expect(cycloramaSource).toContain("<cylinderGeometry");
     expect(cycloramaSource).not.toContain("<boxGeometry");
   });
 
-  it("keeps Alexandria water highlights organic and low contrast", () => {
-    const exteriorSource = readFileSync(
-      path.join(root, "src", "worlds", "AlexandriaExterior.tsx"),
-      "utf8",
-    );
-    const waterSource = exteriorSource.slice(
-      exteriorSource.indexOf("function HarborWater"),
-      exteriorSource.indexOf("function HarborQuays"),
-    );
-
-    expect(waterSource).toContain("float layeredWaterNoise");
-    expect(waterSource).toContain("float brokenCrest");
-    expect(waterSource).toContain("horizonColor");
-    expect(waterSource).not.toContain("waterUv.x * 92.0");
-    expect(waterSource).not.toContain("glint * 0.34");
+  it("uses the shared water surface and a single moving coastal flock", () => {
+    for (const tier of ["complete", "fallback"]) {
+      const pathToRoom = bundleManifest.worlds.alexandria[tier].model;
+      const glb = parseGlbJson(readFileSync(path.join(root, "public", pathToRoom)));
+      const names = physicalNames(glb);
+      expect(names).toContain("Quay ashlar");
+      expect(names).toContain("Salt worn landing");
+      expect(names).toContain("Quayside fronds");
+      expect(names).not.toContain("Coastal flight study");
+    }
+    const source = readFileSync(path.join(root, "src", "worlds", "harborWater.ts"), "utf8");
+    expect(source).toContain("waterDisplacement");
+    expect(source).toContain("texture2D(sky");
+    expect(source).toContain("traffic[i]");
+    expect(source).toContain("smoothstep(35.,69.,length(p))");
+    expect(source).not.toContain("waterUv.x * 92.0");
   });
 
   it("keeps Gothic illumination attached to visible candle fixtures", () => {

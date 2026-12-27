@@ -1,7 +1,9 @@
 import { useLoader } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
+import { RoomClock } from "./roomTime";
+import { cypressWind, gardenShade } from "./gardenBreeze";
 import { InstancedBoxes, InstancedCylinders } from "./shared";
 import { buildCypresses, buildGardenTerrace, gardenPart, RENAISSANCE_GARDEN, type GardenPart } from "./renaissanceGardenDesign";
 import type { ResolvedQuality } from "./types";
@@ -42,6 +44,9 @@ const BALUSTER_PROFILE = [[0.16, 0], [0.16, 0.1], [0.095, 0.14], [0.07, 0.3], [0
 export const URN_PROFILE = [[0, 0], [0.24, 0], [0.24, 0.1], [0.12, 0.14], [0.09, 0.25], [0.2, 0.3], [0.34, 0.48], [0.38, 0.7], [0.3, 0.86], [0.29, 0.96], [0.36, 1], [0.36, 1.06], [0.28, 1.06], [0.25, 0.96], [0.22, 0.8], [0, 0.77]].map(([x, y]) => new THREE.Vector2(x, y));
 
 export function RenaissanceGarden({ quality, backplateUrl }: { quality: ResolvedQuality; backplateUrl: string }) {
+  const clock = useContext(RoomClock);
+  const shade = useMemo(() => gardenShade(clock), [clock]);
+  const wind = useMemo(() => cypressWind(clock), [clock]);
   const source = useLoader(THREE.TextureLoader, backplateUrl);
   const backdrop = useMemo(() => {
     const texture = source.clone();
@@ -66,10 +71,10 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
     Array.from({ length: 12 }, (_, i) => gardenPart(x + ((i % 6) - 2.5) * 1.04, 0.07, z + (i < 6 ? -1.65 : 1.65), 0.79, 0.47, 0.68))
   )), []);
   const vessels = useMemo(() => [-4.1, 4.1].map((x) => gardenPart(x, -0.18, -15, 0.82, 0.82, 0.82)), []);
-  const shrubs = useMemo(() => vessels.flatMap((vessel) => [-1, 0, 1].map((i) => gardenPart(vessel.position[0] + i * 0.18, 0.8 + (i === 0 ? 0.12 : 0), -15, 0.34, 0.32, 0.34))), [vessels]);
   const contacts = useMemo(() => [
     ...trees.slice(0, 4).map((tree) => ({ ...gardenPart(tree.x, -0.175, tree.z, tree.radius * 2.6, tree.radius * 2.6, 1), rotation: [-Math.PI / 2, 0, 0] as [number, number, number] })),
-    ...vessels.map((vessel) => ({ ...gardenPart(vessel.position[0], -0.174, -15, 0.95, 0.95, 1), rotation: [-Math.PI / 2, 0, 0] as [number, number, number] }))
+    ...vessels.map((vessel) => ({ ...gardenPart(vessel.position[0], -0.174, -15, 0.95, 0.95, 1), rotation: [-Math.PI / 2, 0, 0] as [number, number, number] })),
+    ...[-1, 1].flatMap(side => [3.34, 6.50, 9.66].map(x => ({ ...gardenPart(side * x, -.173, -20.08, 2.4, 3.45, 1), rotation: [-Math.PI / 2, 0, 0] as [number, number, number] })))
   ], [trees, vessels]);
   const panorama = RENAISSANCE_GARDEN.backdrop;
   return <group name="Renaissance terraced garden" userData={{ exteriorMode: "tuscan-garden-diorama" }} raycast={() => null}>
@@ -77,7 +82,11 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
       <GardenBackdropGeometry />
       <meshBasicMaterial map={backdrop} color="#eee5cf" fog={false} side={THREE.BackSide} />
     </mesh>
-    <InstancedBoxes transforms={layout.paving} color="#c9bda3" {...maps} normalScale={0.12} roughness={0.82} castShadow={false} />
+    <RenaissanceInstances parts={layout.paving} name="Paving under the vines">
+      <boxGeometry />
+      <meshStandardMaterial color="#c9bda3" {...maps} onBeforeCompile={shade}
+        normalScale={new THREE.Vector2(.12, .12)} roughness={.82} />
+    </RenaissanceInstances>
     <InstancedBoxes transforms={layout.stone} color="#b1a58b" {...maps} normalScale={0.14} roughness={0.76} castShadow={false} />
     <RenaissanceInstances parts={layout.balusters} name="Garden balustrade spindles">
       <latheGeometry args={[BALUSTER_PROFILE, quality === "lite" ? 10 : 16]} />
@@ -92,9 +101,9 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
     <InstancedCylinders transforms={trunks} color="#62563b" roughness={1} metalness={0} castShadow={false} />
     <RenaissanceInstances parts={foliage} name="Cypress grove">
       <CypressGeometry />
-      <meshBasicMaterial map={needles} color="#a6b48a" alphaTest={0.42} side={THREE.DoubleSide} vertexColors fog={false} />
+      <meshBasicMaterial map={needles} color="#a7b698" onBeforeCompile={wind} alphaTest={0.44} side={THREE.DoubleSide} vertexColors fog={false} />
     </RenaissanceInstances>
-    <RenaissanceInstances parts={[...hedge, ...shrubs]} name="Formal garden planting">
+    <RenaissanceInstances parts={hedge} name="Formal garden planting">
       <icosahedronGeometry args={[1, 1]} />
       <meshStandardMaterial color="#63704b" roughness={1} />
     </RenaissanceInstances>
@@ -135,23 +144,30 @@ export function createCypressGeometry() {
     const y = 0.055 + row / 17 * 0.935;
     const crown = Math.pow(Math.sin(Math.PI * Math.pow(y, 0.62)), 0.56);
     for (let spray = 0; spray < 7; spray++) {
-      const angle = spray * Math.PI / 3 + row * 2.399;
-      const radius = spray === 6 ? 0 : crown * 0.62;
+      const variation = Math.sin(row * 37.58 + spray * 22.13);
+      const angle = spray * Math.PI / 3 + row * 2.399 + variation * .28;
+      const radius = spray === 6 ? 0 : crown * (.577 + .115 * variation);
       const cx = Math.cos(angle) * radius, cz = Math.sin(angle) * radius;
-      const width = crown * (0.76 + Math.sin(row * 17 + spray) * 0.09);
-      const height = Math.min(0.155, 2 * Math.min(y, 1 - y));
-      const shade = 0.7 + (Math.sin(row * 29 + spray * 13) + 1) * 0.13;
+      const width = crown * (.814 + Math.sin(row * 17 + spray) * .118);
+      const height = Math.min(.182 + .034 * variation, 2 * Math.min(y, 1 - y));
+      const taper = .78 - .43 * THREE.MathUtils.smoothstep(y, .74, .98);
+      const shade = .69 + .32 * y + .17 * variation - .28 * Math.cos(angle);
+      const warm = .074 * (1. - Math.cos(angle));
       for (let cross = 0; cross < 2; cross++) {
         const a = angle + cross * Math.PI / 2;
         const dx = Math.cos(a) * width / 2, dz = Math.sin(a) * width / 2;
-        const lean = Math.sin(row * 19 + spray * 31 + cross) * crown * 0.18;
+        const lean = Math.sin(row * 19 + spray * 31 + cross) * crown * .247;
         const leanX = Math.cos(a + 0.7) * lean, leanZ = Math.sin(a + 0.7) * lean;
         const offset = positions.length / 3;
+        const tilt = .037 * crown * Math.sin(row * 4.75 + spray * 3.11);
         positions.push(cx - dx, y - height / 2, cz - dz, cx + dx, y - height / 2, cz + dz,
-          cx + dx * 0.78 + leanX, y + height / 2, cz + dz * 0.78 + leanZ,
-          cx - dx * 0.78 + leanX, y + height / 2, cz - dz * 0.78 + leanZ);
+          cx + dx * taper + leanX, y + height / 2 + tilt, cz + dz * taper + leanZ,
+          cx - dx * taper + leanX, y + height / 2 - tilt, cz - dz * taper + leanZ);
         uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
-        for (let vertex = 0; vertex < 4; vertex++) colors.push(shade, shade, shade);
+        for (let vertex = 0; vertex < 4; vertex++) {
+          const value = shade * (vertex < 2 ? .85 : 1.12);
+          colors.push(value + warm, value, value * 1.18);
+        }
         indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
       }
     }

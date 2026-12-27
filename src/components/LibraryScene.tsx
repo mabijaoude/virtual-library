@@ -1,18 +1,19 @@
 import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { Environment, RoundedBox, useTexture } from "@react-three/drei";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { bookAtlasLayout } from "../bookAtlas";
 import { recordRoomStage } from "../performance";
 import { updateAmbienceListener } from "../ambient";
-import { dampPlanarVelocity, isTapGesture, movementVectorFromInput, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
+import { dampPlanarVelocity, isTapGesture, movementVectorFromInput, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
 import type { Book, LibraryManifest, SceneMode } from "../types";
 import { focusPoseForBook, resolveBookTransform } from "../worlds/layout";
 import { resolveWalkStep, shelfCollider } from "../worlds/shelfCollision";
+import { useRoomTime } from "../worlds/roomTime";
 import { guidedWalk } from "../worlds/guidedWalk";
 import { ScrollBays, ShelfBays } from "../worlds/shared";
-import type { QualityPreference, ResolvedQuality, SceneLoadProgress, WorldDefinition, WorldId } from "../worlds/types";
+import type { QualityPreference, ResolvedQuality, RoomView, SceneLoadProgress, WorldDefinition, WorldId } from "../worlds/types";
 import { ScrollCollection } from "./ScrollCollection";
 
 const loadPostEffects = () => import("./PostEffects");
@@ -74,15 +75,33 @@ export default function LibraryScene(props: SceneProps) {
         gl.domElement.dataset.rendererId = String(++rendererSequence);
       }}
     >
+      <RoomLens />
       <RenderLifecycleRecovery onRecreate={recreateRenderer} />
       <LibraryRoom key={props.world.id} {...props} onQualityChange={setQuality} />
     </Canvas>
   );
 }
 
+function RoomLens() {
+  const camera = useThree(state => state.camera);
+  const { width, height } = useThree(state => state.size);
+  useLayoutEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    camera.fov = roomFieldOfView(width, height);
+    camera.updateProjectionMatrix();
+  }, [camera, width, height]);
+  return null;
+}
+
 function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, qualityPreference, exposureScale = 1, paused = false, motionPaused = false, interactionEnabled = true, highlights, onSelectBook, onHoverBook, onModeChange, onFocusComplete, onCanvasReady, onArchitectureReady, onProgress, onReady, onQualityChange }: SceneProps & { onQualityChange: (quality: ResolvedQuality) => void }) {
   const focusedBook = manifest.books.find((book) => book.id === focusBookId);
-  const systemReducedMotion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const motionPreference = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
+  const [systemReducedMotion, setSystemReducedMotion] = useState(motionPreference.matches);
+  useEffect(() => {
+    const onChange = () => setSystemReducedMotion(motionPreference.matches);
+    motionPreference.addEventListener("change", onChange);
+    return () => motionPreference.removeEventListener("change", onChange);
+  }, [motionPreference]);
   const reducedMotion = motionPaused || systemReducedMotion;
   const [adaptiveQuality, setAdaptiveQuality] = useState<ResolvedQuality>(() => initialAutoQuality());
   const quality = qualityPreference === "auto" ? adaptiveQuality : qualityPreference;
@@ -828,11 +847,11 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
   interactionEnabled: boolean;
 }) {
   const { camera, gl, scene } = useThree();
-  const arrivalYaw = () => window.matchMedia("(orientation: portrait)").matches ? world.spawn.portraitYaw ?? world.spawn.yaw : world.spawn.yaw;
+  const viewYaw = (view: RoomView) => window.matchMedia("(orientation: portrait)").matches ? view.portraitYaw ?? view.yaw : view.yaw;
   const keys = useRef(new Set<string>());
-  const yaw = useRef(arrivalYaw());
+  const yaw = useRef(viewYaw(world.spawn));
   const pitch = useRef(world.spawn.pitch);
-  const targetYaw = useRef(arrivalYaw());
+  const targetYaw = useRef(viewYaw(world.spawn));
   const targetPitch = useRef(world.spawn.pitch);
   const velocity = useRef({ x: 0, z: 0 });
   const verticalMotion = useRef<VerticalMotionState>({ height: world.motion.floorHeight, velocity: 0, grounded: true });
@@ -865,7 +884,7 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
     const saved = cameraMemory.get(world.id);
     camera.position.copy(saved?.position || new THREE.Vector3(...world.spawn.position));
     camera.position.y = Math.max(world.motion.floorHeight, camera.position.y);
-    yaw.current = targetYaw.current = saved?.yaw ?? arrivalYaw();
+    yaw.current = targetYaw.current = saved?.yaw ?? viewYaw(world.spawn);
     pitch.current = targetPitch.current = saved?.pitch ?? world.spawn.pitch;
     velocity.current = { x: 0, z: 0 };
     verticalMotion.current = { height: Math.max(world.motion.floorHeight, camera.position.y), velocity: 0, grounded: camera.position.y <= world.motion.floorHeight + 0.002 };
@@ -906,13 +925,13 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
       try { (gl.domElement.requestPointerLock?.() as Promise<void> | undefined)?.catch(failed); }
       catch { failed(); }
     };
-    const centerWorld = () => {
+    const visit = (view: RoomView) => {
       clearFocus();
       document.exitPointerLock?.();
-      camera.position.set(...world.spawn.position);
+      camera.position.set(...view.position);
       camera.position.y = world.motion.floorHeight;
-      yaw.current = targetYaw.current = arrivalYaw();
-      pitch.current = targetPitch.current = world.spawn.pitch;
+      yaw.current = targetYaw.current = viewYaw(view);
+      pitch.current = targetPitch.current = view.pitch;
       camera.quaternion.setFromEuler(new THREE.Euler(pitch.current, yaw.current, 0, "YXZ"));
       verticalMotion.current = { height: world.motion.floorHeight, velocity: 0, grounded: true };
       crouchOffset.current = 0;
@@ -920,17 +939,21 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
       publishCameraState(gl.domElement, camera, yaw.current, pitch.current);
       setMode("browse");
     };
+    const centerWorld = () => visit(world.spawn);
+    const visitViewpoint = () => visit(world.viewpoint);
     const lockChange = () => {
       resetTransientInput();
       setMode(document.pointerLockElement === gl.domElement ? "immersive" : "browse");
     };
     window.addEventListener("library:enter-immersive", enterImmersive);
     window.addEventListener("library:center-room", centerWorld);
+    window.addEventListener("library:visit-viewpoint", visitViewpoint);
     document.addEventListener("pointerlockchange", lockChange);
     return () => {
       mounted = false;
       window.removeEventListener("library:enter-immersive", enterImmersive);
       window.removeEventListener("library:center-room", centerWorld);
+      window.removeEventListener("library:visit-viewpoint", visitViewpoint);
       document.removeEventListener("pointerlockchange", lockChange);
     };
   }, [camera, gl.domElement, onFocusComplete, onModeChange, resetTransientInput, world]);
@@ -1136,9 +1159,31 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
 }
 
 function DustField({ world, reducedMotion, quality }: { world: WorldDefinition; reducedMotion: boolean; quality: ResolvedQuality }) {
+  const time = useRoomTime(reducedMotion);
+  // Drift gently in the light. Soften the point sprites and fade near the
+  // lens so walking through one never fills the view with a bright square.
+  const drift = useCallback<THREE.PointsMaterial["onBeforeCompile"]>((shader) => {
+    shader.uniforms.seconds = time;
+    shader.vertexShader = "uniform float seconds; varying float visibility;\n" + shader.vertexShader
+      .replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        float phase = dot(position,vec3(3.7,2.5,4.1));
+        transformed += vec3(.15*sin(.22*seconds+phase),
+          .12*sin(.27*seconds+phase*1.62), .08*cos(.31*seconds-phase));
+      `)
+      .replace("#include <project_vertex>", `
+        #include <project_vertex>
+        visibility = smoothstep(.48,1.9,-mvPosition.z);
+      `);
+    shader.fragmentShader = "varying float visibility;\n" + shader.fragmentShader
+      .replace("#include <opaque_fragment>", `
+        diffuseColor.a *= visibility*(1.-smoothstep(.07,.5,length(gl_PointCoord-.5)));
+        #include <opaque_fragment>
+      `);
+  }, [time]);
   const points = useMemo(() => {
-    const spaceWorld = world.exterior.kind !== "backplate";
-    const count = reducedMotion ? 18 : spaceWorld ? (quality === "cinematic" ? 55 : 28) : quality === "cinematic" ? 170 : 85;
+    const spaceWorld = world.exterior.kind === "deep-space" || world.exterior.kind === "lunar";
+    const count = quality === "lite" ? 18 : spaceWorld ? (quality === "cinematic" ? 55 : 28) : quality === "cinematic" ? 170 : 85;
     const positions = new Float32Array(count * 3);
     const random = seededRandom(hashString(world.id));
     const width = world.bounds.maxX - world.bounds.minX;
@@ -1149,11 +1194,11 @@ function DustField({ world, reducedMotion, quality }: { world: WorldDefinition; 
       positions[index * 3 + 2] = world.bounds.minZ + random() * depth;
     }
     return positions;
-  }, [quality, reducedMotion, world]);
+  }, [quality, world]);
   return (
-    <points>
+    <points raycast={() => null}>
       <bufferGeometry><bufferAttribute attach="attributes-position" args={[points, 3]} /></bufferGeometry>
-      <pointsMaterial color={world.scene.paper} size={world.id === "modern" ? 0.009 : 0.016} transparent opacity={world.exterior.kind !== "backplate" ? 0.08 : world.id === "modern" ? 0.1 : 0.26} depthWrite={false} />
+      <pointsMaterial onBeforeCompile={drift} color={world.scene.paper} size={world.id === "modern" ? 0.009 : 0.016} transparent opacity={world.exterior.kind !== "backplate" ? 0.08 : world.id === "modern" ? 0.1 : 0.26} depthWrite={false} />
     </points>
   );
 }

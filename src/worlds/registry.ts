@@ -59,6 +59,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.98, ambient: 0.78, hemisphere: 0.38, key: 0.32, practical: 0.64, environment: 0.52 },
     spawn: { position: [-3.5, 1.82, 6.5], yaw: -0.314, portraitYaw: -0.243, pitch: 0.078 },
+    viewpoint: { label: "Go to the fireplace", position: [0.48, 1.82, -5.2], yaw: 0.112, pitch: -0.043 },
     bounds: { minX: -9.2, maxX: 9.2, minZ: -10.2, maxZ: 10.2 },
     obstacles: [
       { minX: -1.4, maxX: 1.4, minZ: 0.3, maxZ: 2.15 },
@@ -95,6 +96,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.94, ambient: 0.79, hemisphere: 0.42, key: 0.36, practical: 0.48, environment: 0 },
     spawn: { position: [-1.8, 1.82, 9.2], yaw: -0.128, portraitYaw: -0.094, pitch: 0.145 },
+    viewpoint: { label: "Go to the rose window", position: [0.84, 1.82, -3.52], yaw: 0.096, pitch: 0.247 },
     bounds: { minX: -8.4, maxX: 8.4, minZ: -13.1, maxZ: 13.1 },
     obstacles: [
       { minX: -7.7, maxX: -6.7, minZ: -10.2, maxZ: 10.2 },
@@ -134,6 +136,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.96, ambient: 0.72, hemisphere: 0.48, key: 0.5, practical: 0.24, environment: 0.34 },
     spawn: { position: [-3.57, 1.82, 7.78], yaw: -0.411, pitch: 0.161 },
+    viewpoint: { label: "Go to the reflecting pool", position: [-2.51, 1.82, -7.64], yaw: -0.042, portraitYaw: 0.181, pitch: -0.06 },
     bounds: { minX: -12.5, maxX: 12.5, minZ: -9.3, maxZ: 9.3 },
     obstacles: [
       { minX: -2.625, maxX: 2.625, minZ: -2.625, maxZ: 2.625 },
@@ -190,6 +193,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.84, ambient: 0.62, hemisphere: 0.34, key: 0.42, practical: 0.2, environment: 0.36 },
     spawn: { position: [0, 1.82, 8.8], yaw: 0, pitch: 0.084 },
+    viewpoint: { label: "Go to the garden terrace", position: [2.46, 1.82, -9.49], yaw: -0.085, portraitYaw: -0.154, pitch: 0.022 },
     bounds: { minX: -10.8, maxX: 10.8, minZ: -10.8, maxZ: 10.8 },
     obstacles: [
       { minX: -2.3, maxX: 2.3, minZ: -2.3, maxZ: 2.3 },
@@ -225,6 +229,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.95, ambient: 0.77, hemisphere: 0.45, key: 0.43, practical: 0.55, environment: 0.51 },
     spawn: { position: [-0.7, 1.82, 7.6], yaw: -0.092, pitch: 0.134 },
+    viewpoint: { label: "Go to the clock", position: [-0.49, 1.82, 3.25], yaw: -0.204, pitch: 0.166 },
     bounds: { minX: -9.6, maxX: 9.6, minZ: -9.6, maxZ: 9.6 },
     walkablePolygon: [
       { x: -3.82, z: -9.18 }, { x: 3.82, z: -9.18 },
@@ -275,6 +280,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.94, ambient: 0.81, hemisphere: 0.44, key: 0.62, practical: 0.46, environment: 0.53 },
     spawn: { position: [-4.14, 1.82, 8.31], yaw: -0.678, pitch: 0.096 },
+    viewpoint: { label: "Go to the mill windows", position: [-10.58, 1.82, 6.69], yaw: 1.492, pitch: 0.092 },
     bounds: { minX: -12.1, maxX: 12.1, minZ: -10.1, maxZ: 10.1 },
     obstacles: [
       { minX: -2.25, maxX: 2.25, minZ: 2.65, maxZ: 4.1 },
@@ -316,6 +322,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: { ...standardMotion, walkSpeed: 3, sprintSpeed: 4.6, acceleration: 9, jumpVelocity: 1.35, gravity: 1.62, airControl: 0.48 },
     lighting: { exposure: 0.88, ambient: 0.65, hemisphere: 0.34, key: 0.4, practical: 0.58, environment: 0.32 },
     spawn: { position: [3.2, 1.82, 7.8], yaw: 0.225, portraitYaw: -0.095, pitch: 0.063 },
+    viewpoint: { label: "Go to the Earthwatch window", position: [-2.82, 1.82, -7.77], yaw: 0.081, portraitYaw: 0.161, pitch: 0.005 },
     bounds: { minX: -10.55, maxX: 10.55, minZ: -10.1, maxZ: 10.0 },
     obstacles: [
       { minX: -1.8, maxX: 1.8, minZ: -0.8, maxZ: 1.2 },
@@ -359,6 +366,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: standardMotion,
     lighting: { exposure: 0.98, ambient: 0.9, hemisphere: 0.3, key: 0.42, practical: 0.58, environment: 0.5 },
     spawn: { position: [3.6, 1.82, 8.5], yaw: -1.045, portraitYaw: -1.53, pitch: 0.072 },
+    viewpoint: { label: "Go to the observation deck", position: [8.45, 1.82, 3.31], yaw: -1.558, portraitYaw: -1.512, pitch: 0.146 },
     bounds: { minX: -10.55, maxX: 10.55, minZ: -13.72, maxZ: 13.72 },
     obstacles: [
       { minX: -2.55, maxX: 2.55, minZ: -6.05, maxZ: -4.35 },
@@ -405,6 +413,7 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     motion: { ...standardMotion, walkSpeed: 3.1, sprintSpeed: 5.0 },
     lighting: { exposure: 0.88, ambient: 0.7, hemisphere: 0.34, key: 0.46, practical: 0.24, environment: 0.46 },
     spawn: { position: [2.7, 1.82, 8.5], yaw: 0.169, portraitYaw: 0.3, pitch: 0.075 },
+    viewpoint: { label: "Go to the harbor", position: [1.64, 1.82, -9.17], yaw: 0.103, portraitYaw: 0.052, pitch: -0.028 },
     bounds: { minX: -11.25, maxX: 11.25, minZ: -10.65, maxZ: 10.85 },
     obstacles: [
       { minX: -1.28, maxX: 1.28, minZ: -1.28, maxZ: 1.28 },

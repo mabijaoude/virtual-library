@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Book } from "../types";
 import { focusPoseForBook } from "../worlds/layout";
-import { getWorld } from "../worlds/registry";
+import { getWorld, WORLDS } from "../worlds/registry";
 import { NavigationController } from "./LibraryScene";
 
 type Effect = () => void | (() => void);
@@ -90,7 +90,7 @@ function render(next: Partial<Props> = {}) {
   hooks.pending.forEach((index) => { hooks.slots[index].cleanup = hooks.slots[index].effect!() || undefined; });
 }
 function frames(count = 1) { for (let i = 0; i < count; i++) hooks.frame!({}, 1 / 60); }
-function command(name: "center-room" | "enter-immersive") { browser.dispatchEvent(new Event(`library:${name}`)); }
+function command(name: "center-room" | "enter-immersive" | "visit-viewpoint") { browser.dispatchEvent(new Event(`library:${name}`)); }
 function unmount() { hooks.slots.forEach((slot) => { slot.cleanup?.(); slot.cleanup = undefined; }); }
 
 beforeEach(() => {
@@ -107,6 +107,30 @@ beforeEach(() => {
 afterEach(() => { unmount(); vi.unstubAllGlobals(); });
 
 describe("explicit scene commands while a dialog blocks movement", () => {
+  it.each(WORLDS.map(room => room.id))("visits the %s viewpoint and returns from it on desktop and touch", id => {
+    const room = getWorld(id);
+    const view = room.viewpoint;
+    render({ world: room, focusBook: book, sceneMode: "focus" });
+    frames(8);
+    for (const mobile of [false, true]) {
+      coarse = portrait = mobile;
+      expect(browser.count("library:visit-viewpoint")).toBe(1);
+      command("visit-viewpoint");
+      frames(12);
+      expect(camera.position.distanceTo(new THREE.Vector3(...view.position))).toBeLessThan(.00001);
+      const yaw = mobile ? view.portraitYaw ?? view.yaw : view.yaw;
+      const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(view.pitch, yaw, 0, "YXZ"));
+      expect(camera.quaternion.angleTo(rotation)).toBeLessThan(.00001);
+      expect(canvas.dataset.grounded).toBe("true");
+      expect(canvas.requestPointerLock).not.toHaveBeenCalled();
+      expect(props.onModeChange).toHaveBeenLastCalledWith("browse");
+      command("center-room");
+      frames(12);
+      expect(camera.position.distanceTo(new THREE.Vector3(...room.spawn.position))).toBeLessThan(.00001);
+    }
+    expect(props.onFocusComplete).toHaveBeenCalledOnce();
+  });
+
   it("lands on the requested shelf in one frame with reduced motion", () => {
     render({ focusBook: book, sceneMode: "focus", reducedMotion: true });
     frames(1);
@@ -201,6 +225,7 @@ describe("explicit scene commands while a dialog blocks movement", () => {
     canvas.requestPointerLock.mockImplementation(() => new Promise<void>((_, fail) => { reject = fail; }));
     render(); command("enter-immersive"); unmount();
     expect(browser.count("library:center-room")).toBe(0);
+    expect(browser.count("library:visit-viewpoint")).toBe(0);
     expect(browser.count("library:enter-immersive")).toBe(0);
     expect(doc.count("pointerlockchange")).toBe(0);
     const before = camera.position.clone(); command("center-room");

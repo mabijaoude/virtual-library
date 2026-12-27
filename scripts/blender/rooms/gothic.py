@@ -147,6 +147,7 @@ def furnish(w):
                 brass.band((x, y, z), r, 0.079, 0.043, BRASS, 24)
     rose(web, ribs, brass, deep)
     nave(ribs, brass, deep)
+    scriptorium(w)
 
 
 def rose(web, ribs, brass, deep):
@@ -271,3 +272,180 @@ def nave(ribs, brass, deep):
         for z in Z[1:-1]:
             ribs.box((side * HALF_WIDTH, 0.008, z), (1.377, 0.016, 1.377), DARK, (0, pi / 4, 0))
             brass.band((side * HALF_WIDTH, 0.021, z), 0.651, 0.043, 0.02, BRASS, 8)
+
+
+def scriptorium(w):
+    """A chained celestial atlas at the end of the runner, between the two cases."""
+    oak = w.batch("Lectern joinery", .019, .54)
+    brass = w.batch("Manuscript fittings", .59, .36)
+    page = w.batch("Ruled vellum", .012, .81)
+    illumination = w.batch("Celestial charts", .125, .59)
+    fine = w.batch("Marginalia", .21, .58, detail=True)
+    bronze = "#ae7540"
+    wood, edge, red = "#663627", "#894e2e", "#692733"
+    parchment, ivory = "#c99f63", "#f3db9e"
+    blue, ink = "#193657", "#392523"
+    z = -11.69
+    # Hardwood clustered shafts with a moulded octagonal plinth.
+    for i in (-1, 1):
+        x = i*.405
+        oak.lathe((x,0,z),[(.212,.0),(.209,.089),(.188,.104),(.121,.188),(.117,.266),
+                             (.087,.309),(.084,.826),(.143,.89),(.172,.948),(.174,.992)],wood,8)
+        for y,r,h in ((.094,.209,.021),(.284,.118,.05),(.825,.106,.052),(.945,.182,.041)):
+            brass.band((x,y,z),r,.027,h,BRASS,16)
+        for j in range(6):
+            a = j*tau/6
+            oak.lathe((x+.095*cos(a),0,z+.095*sin(a)),[(.038,.15),(.025,.249),(.025,.84),(.054,.911)],edge,8)
+        for k in (-1,1):
+            oak.beam((x,.732,z),(x,1.132-k*.117,z+k*.318),.102,.132,wood,RIGHT)
+            oak.box((x,.065,z+k*.253),(.268,.13,.231),wood)
+            brass.box((x,.101,z+k*.313),(.282,.054,.145),BRASS)
+        oak.box((x,.058,z),(.293,.116,.558),edge)
+    oak.box((0,.251,z),(.828,.112,.096),wood)
+    oak.box((0,.945,z),(1.061,.092,.216),wood)
+    lancet(oak,0,.251,z,.36,.582,.318,.066,edge)
+    for x in (-.181,.181):
+        lancet(oak,x,.251,z,.155,.482,.201,.038,wood)
+    for j in range(4):
+        a = tau*j/4
+        brass.band((.073*cos(a),.699+.073*sin(a),z),.059,.016,.059,BRASS,14,FRONT)
+    brass.lathe((0,.716,z),[(.056,-.062),(.045,.059),(.019,.072)],GILT,14,FRONT)
+
+    # All bindings, page shoulders and miniature paintings share the slope.
+    angle = .421
+    normal = UP*cos(angle)+FRONT*sin(angle)
+    down = FRONT*cos(angle)-UP*sin(angle)
+    base = Vector((0,1.127,z))
+    def top(x,h,d):
+        return base + RIGHT*x + normal*h + down*d
+    def panel(batch,x,h,d,width,thickness,depth,finish):
+        batch.box(top(x,h,d),(width,thickness,depth),finish,(angle,0,0))
+    panel(oak,0,0,0,1.412,.104,.942,wood)
+    panel(oak,0,.042,0,1.441,.042,.97,edge)
+    panel(oak,0,.071,.433,1.438,.097,.061,wood)
+    panel(brass,0,.107,.439,1.454,.026,.064,BRASS)
+    for s in (-1,1):
+        panel(brass,s*.685,.05,0,.018,.035,.964,bronze)
+        panel(oak,s*.261,.082,.022,.529,.038,.751,red)
+        for d in (-.297,.34):
+            panel(brass,s*.488,.101,d,.078,.011,.096,BRASS)
+            brass.lathe(top(s*.502,.101,d),[(.018,0),(.016,.018),(.009,.022)],GILT,12,normal)
+
+    def leaf(x,d,offset=0):
+        a = abs(x)/.487
+        return top(x,.143 + offset + .094*a*(1-a) - .032*(1-a)**11,d)
+    def stroke(batch,coords,color,width=.005,h=.0028):
+        pts = []
+        for (x0,y0),(x1,y1) in pairwise(coords):
+            count = 1+int(abs(x1-x0)/.027)
+            for n in range(count):
+                pts.append(leaf(x0+(x1-x0)*n/count,y0+(y1-y0)*n/count,h))
+        pts.append(leaf(*coords[-1],h))
+        batch.rail(pts,width,.0023,color,normal)
+    def circle(x,d,r,color,thick=.006):
+        path = [leaf(x+r*cos(tau*k/40),d+r*sin(tau*k/40),.007) for k in range(40)]
+        illumination.rail(path,thick,.0026,color,normal,True)
+    for s in (-1,1):
+        for h,color,t in ((-.008,parchment,.034),(0,ivory,.008)):
+            sections=[]
+            for j in range(29):
+                x=s*(.001 + j*.486/28)
+                sections.append([leaf(x,d,h+v) for d,v in ((-.319,0),(.366,0),(.366,-t),(-.319,-t))])
+            page.loft(sections,color)
+        for d in (-.32,.367):
+            for j in range(4):
+                stroke(fine,[(s*.065,d),(s*.486,d)],"#a4794c",.0016,-.012-j*.007)
+        # Vermilion and gold rules, ivy scrolls and astronomy diagrams.
+        for b,col in ((.0,RUBY),(.011,BRASS)):
+            l, r = s*(.059+b),s*(.442-b)
+            u,v=-.271+b,.311-b
+            stroke(illumination,[(l,u),(l,v),(r,v),(r,u),(l,u)],col,.004)
+        for k in range(9):
+            d = -.217+k*.059
+            a = .462*s
+            stroke(fine,[(a,d-.027),(a-.013*s,d),(a,d+.032)],BRASS,.003)
+            fine.lathe(leaf(a,d,.003),[(.008,-.004),(.009,.002),(.003,.007)],RUBY if k%2 else BLUE,7,normal)
+        cx=s*.25
+        for r,col in ((.157,ink),(.144,BRASS),(.118,blue),(.084,BRASS),(.048,RUBY)):
+            circle(cx,-.034,r,col,.004)
+        for j in range(24):
+            a=j*tau/24
+            length=.107 if not j%3 else .135
+            stroke(illumination,[(cx+r*cos(a),-.034+r*sin(a)) for r in (length,.153)],ink,.003,.007)
+            if j%2:continue
+            r = (.072 if j%4 else .131) if s==1 else .091
+            a += .031*sin(j*1.5)
+            x,d = cx+r*cos(a),-.034+r*sin(a)
+            illumination.lathe(leaf(x,d,.009),[(.008,-.004),(.009,.002),(.002,.004)],RUBY if j%4 else BLUE,8,normal)
+        for j in range(8 if s==1 else 12):
+            a=j*tau/(8 if s==1 else 12)
+            path=[(cx+r*cos(a+da),-.034+r*sin(a+da)) for r,da in
+                  ((.014,-.346),(.129 if s==1 else .076,0),(.014,.346))]
+            stroke(illumination,path,RUBY if s==1 else BLUE,.006,.009)
+        illumination.lathe(leaf(cx,-.034,.013),[(.024,-.009),(.022,0),(.007,.005)],BRASS,16,normal)
+        for d in (-.224,.154,.189,.224,.259):
+            for i in range(5):
+                x=cx-.154+i*.065+.002*sin(i*631.+d*365.)
+                stroke(illumination,[(x,d),(x+.044+.009*sin(23*d+i),d)],RUBY if d<0 else ink,.0024+.001*sin(x*217))
+                for k in range(5):
+                    phase = i*62 + k*51 + d*314
+                    u=x+(.009+.0018*sin(23*d+i))*k+.002*cos(phase)
+                    stroke(fine,[(u,d-.007+.005*sin(phase)),(u+.003+.003*cos(phase),d+.003+.003*sin(phase+2.1))],
+                           ink,.004+.0014*cos(phase))
+    # A ribbon marks the gutter and folds over the ledge.
+    page.rail([top(0,h,d) for h,d in ((.118,-.266),(.12,.346),(.124,.392),(.134,.461),(.096,.49),
+                (-.064,.52),(-.154,.56))],.027,.005,RUBY,normal)
+
+    # The front board is secured to a brass rod at the side of the book rest.
+    for d in (-.311,.31):
+        brass.lathe(top(-.648,.06,d),[(.024,0),(.023,.054),(.036,.065),(.013,.097)],BRASS,12,normal)
+    brass.lathe(top(-.648,.127,0),[(.015,-.352),(.015,.352)],BRASS,12,down)
+    brass.box(top(-.51,.097,-.14),(.077,.029,.054),BRASS,(angle,0,0))
+    for j in range(14):
+        t=j/13
+        a = pi*t
+        p=top(-.535-.113*t+.031*sin(a),.108+.019*t-.024*sin(a),-.14+.31*t)
+        axis = RIGHT if j%2 else normal
+        brass.band(p,.016,.006,.009,bronze,12,axis)
+    # A curved retaining chain rests on the slope rather than entering the pages.
+    brass.band(top(-.648,.127,.17),.03,.009,.01,BRASS,16,down)
+
+    standards = w.batch("Wax and torch fittings", .162, .55)
+    for x in (-3.14,3.14):
+        for z in (-7.2,0,7.2):
+            foot = Vector((x,0,z))
+            # The iron bases formerly ended 27 mm above the stone.
+            brass.lathe(foot,[(.191,.0),(.199,.021),(.199,.033)],bronze,20)
+            standards.lathe(foot,[(.124,1.405),(.147,1.431),(.137,1.449),(.08,1.443),
+                                     (.059,1.46),(.048,1.493)],BRASS,20)
+            standards.lathe(foot,[(.046,1.594),(.049,1.613),(.041,1.629),(.026,1.619),(.007,1.621)],"#fff0c3",18)
+            standards.tube([foot+UP*1.62,foot+UP*1.647,foot+UP*1.657+FRONT*.007],.005,"#322320",RIGHT,8)
+            for j in range(4):
+                a=j*1.81+x-z
+                p=foot+.044*Vector((cos(a),0,sin(a)))
+                standards.lathe(p,[(.004,1.55+.034*sin(a)),(.009,1.602),(.01,1.617)],"#ead8b6",9)
+                standards.lathe(foot+.171*Vector((cos(j*pi/2),0,sin(j*pi/2))),
+                                [(.012,.072),(.013,.088),(.006,.099)],GILT,8)
+
+    # The pair of wrought gates share a centre stop. Their small latches
+    # and strap plates attach to the vertical bars above the timber base.
+    iron = w.batch("Forged grille",.39,.39)
+    for side in (-1,1):
+        for i in range(6):
+            x=side*(i+.5)*1.85/6.
+            for y in (1.275,4.51):
+                iron.band((x,y,13.063),.148,.028,.048,BRASS,16,FRONT)
+                for j in (-1,1):
+                    fine.box((x+j*.135,y,13.023),(.039,.044,.041),GILT)
+            for row in (0,1):
+                y=3.896+row*.308
+                iron.box((x,y,13.079),(.436,.031,.038),bronze,(0,0,pi/4))
+                iron.box((x,y,13.079),(.436,.031,.038),bronze,(0,0,-pi/4))
+        for y in (1.415,4.357):
+            iron.box((side*.936,y,13.06),(1.807,.045,.064),BRASS)
+        for x in (.163,.308):
+            iron.box((side*x,1.415,13.045),(.072,.639,.086),BRASS)
+        for y in (.223,.86):
+            iron.box((side*.939,y,12.998),(1.736,.044,.055),BRASS)
+            for i in range(8):
+                fine.lathe((side*(.18+i*.215),y,12.961),[(.018,-.018),(.025,.006),(.019,.02)],GILT,10,FRONT)
