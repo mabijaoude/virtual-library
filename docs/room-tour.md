@@ -60,6 +60,8 @@ Walk past the daylight sculpture to the glass wall. Turn back toward the reading
 
 ## Try the same shelf in another room
 
-Select **Find on shelf**. The camera takes an open route around obstacles and faces the book at its own height. Reduced motion takes you straight to the final view. Select a spine or scroll to read, return to the room and switch worlds. Empty top and bottom rows in the book rooms can hold archival boxes and drawers. They make way for your books as the collection grows.
+Select **Find on shelf**. The camera takes an open route around obstacles and faces the book at its own height. Reduced motion takes you straight to the final view. Select a spine or scroll to read, return to the room and switch worlds.
+
+Each bookcase holds 70 books. Archive boxes and drawers decorate empty rows without taking up book slots. They disappear when that case reaches 35 books and return to empty rows if it drops below 35. Open **Organize shelves** to see how many books each case holds.
 
 [Walking and reading controls](../README.md#walking-and-reading) · [Bring your own books](../README.md#bring-your-own-books) · [How the rooms are built](scene-development.md)

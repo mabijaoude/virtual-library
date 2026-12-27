@@ -342,6 +342,7 @@ function buildLayout(books: Book[], organization: ShelfOrganization): Shelf[] {
     rows: SHELF_ROWS,
     slotsPerRow: SLOTS_PER_ROW,
     capacity,
+    bookCount: shelfBooks[bay].length,
     occupiedRows: []
   }));
 

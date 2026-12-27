@@ -31,7 +31,9 @@ export function reserveFittings(world: WorldDefinition, shelves: Shelf[]) {
     const bay = shelf.bayIndex ?? 0;
     const anchor = world.bays[bay];
     // Omitted occupancy is unknown. Leave all such cases clear.
-    if (!anchor || !shelf.occupiedRows) continue;
+    if (!anchor || !shelf.occupiedRows || shelf.bookCount == null) continue;
+    const capacity = shelf.capacity ?? shelf.rows * shelf.slotsPerRow;
+    if (shelf.bookCount >= capacity / 2) continue;
     const { position: [x, y, z], rotationY: yaw, width } = anchor;
     const cos = Math.cos(yaw), sin = Math.sin(yaw);
     const bottom = SHELF_BOARD_BASE_Y + (world.id === "gothic" ? 0.06 : 0.0525);

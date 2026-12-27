@@ -98,6 +98,7 @@ export type Shelf = {
   rows: number;
   slotsPerRow: number;
   capacity?: number;
+  bookCount: number;
   occupiedRows?: number[];
 };
 

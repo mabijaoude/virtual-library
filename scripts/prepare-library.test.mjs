@@ -21,6 +21,11 @@ describe("buildLayout", () => {
     expect(shelves.every((shelf) => shelf.occupiedRows.length === 0)).toBe(true);
   });
 
+  it("counts actual books in each bay, including a half-full final bay", () => {
+    const shelves = buildLayout(books(105));
+    expect(shelves.map((shelf) => shelf.bookCount)).toEqual([70, 35, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
   it("packs forty-two volumes into three complete center-first rows in one bay", () => {
     const sourceBooks = books(42);
     const shelves = buildLayout(sourceBooks);

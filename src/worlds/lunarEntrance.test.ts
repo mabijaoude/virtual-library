@@ -91,7 +91,7 @@ function shelfEnvelopes(quality: ResolvedQuality) {
   const sets = [false, true].map((occupied) => mount(() => createElement("group", null,
     world.bays.map((_, bayIndex) => {
       const shelf: Shelf = { id: `neutral-${bayIndex}`, label: "Reference", sectionId: "general", sectionLabel: "General",
-        bayIndex, rows: 5, slotsPerRow: 14, occupiedRows: occupied ? [0, 1, 2, 3, 4] : [] };
+        bayIndex, rows: 5, slotsPerRow: 14, bookCount: occupied ? 70 : 0, occupiedRows: occupied ? [0, 1, 2, 3, 4] : [] };
       return createElement("group", { key: bayIndex, name: `shelf-${bayIndex}` },
         ShelfBays({ world, quality, shelves: [shelf], materialsEnabled: false }));
     })

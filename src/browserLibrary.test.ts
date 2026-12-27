@@ -88,6 +88,19 @@ This field notebook records the changing shoreline and the plants found at each 
     expect(new Set(merged.books.map((book) => `${book.placement.bay}:${book.placement.row}:${book.placement.slot}`)).size).toBe(2);
   });
 
+  it("recounts both shelves when moving a book across the half-full threshold", async () => {
+    const records = await Promise.all(Array.from({ length: 35 }, (_, i) =>
+      parseImportedMarkdown(`volume-${i}.md`, `# Volume ${i}\n\nField notes ${i}.`)
+    ));
+    const before = mergeBrowserBooks(emptyManifest(), records);
+    expect(before.shelves[0]).toMatchObject({ bookCount: 35, capacity: 70, occupiedRows: [1, 2, 3] });
+    const after = mergeBrowserBooks(emptyManifest(), records, {
+      organization: { shelfLabels: {}, bookShelfIds: { [records[0].id]: "display-bay-2" } }
+    });
+    expect(after.shelves[0]).toMatchObject({ bookCount: 34, occupiedRows: [1, 2, 3] });
+    expect(after.shelves[1].bookCount).toBe(1);
+  });
+
   it("uses collection names for shelf plaques", async () => {
     const starter = await parseImportedMarkdown("start-here.md", `---
 title: Start Here

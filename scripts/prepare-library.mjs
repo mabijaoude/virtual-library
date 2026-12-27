@@ -302,6 +302,7 @@ export function buildLayout(books, { sectionOrder = [], shelfLabelMode = "sectio
   for (let bayIndex = 0; bayIndex < shelves.length; bayIndex += 1) {
     const shelf = shelves[bayIndex];
     const shelfBooks = orderedBooks.slice(bayIndex * capacity, (bayIndex + 1) * capacity);
+    shelf.bookCount = shelfBooks.length;
     const rowsUsed = Math.min(SHELF_ROWS, Math.ceil(shelfBooks.length / SLOTS_PER_ROW));
     const activeRows = PREFERRED_ROWS.slice(0, rowsUsed);
     shelf.occupiedRows = [...activeRows].sort((a, b) => a - b);

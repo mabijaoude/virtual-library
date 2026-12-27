@@ -1457,11 +1457,6 @@ function ShelfOrganizer({
   const selectedBook = manifest.books.find((book) => book.id === bookId);
   const [titleDraft, setTitleDraft] = useState(activeShelf?.label || "");
   const [notice, setNotice] = useState<string>();
-  const shelfCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    manifest.books.forEach((book) => counts.set(book.placement.shelfId, (counts.get(book.placement.shelfId) || 0) + 1));
-    return counts;
-  }, [manifest.books]);
 
   useEffect(() => {
     setTitleDraft(activeShelf?.label || "");
@@ -1469,9 +1464,9 @@ function ShelfOrganizer({
 
   if (!activeShelf) return null;
   const shelfNumber = (activeShelf.bayIndex || 0) + 1;
-  const activeCount = shelfCounts.get(activeShelf.id) || 0;
+  const capacity = activeShelf.capacity ?? activeShelf.rows * activeShelf.slotsPerRow;
   const selectedBookIsHere = selectedBook?.placement.shelfId === activeShelf.id;
-  const targetIsFull = activeCount >= (activeShelf.capacity || 70) && !selectedBookIsHere;
+  const targetIsFull = activeShelf.bookCount >= capacity && !selectedBookIsHere;
   const hasCustomTitle = Boolean(organization.shelfLabels[activeShelf.id]);
   const hasManualPlacement = Boolean(selectedBook && organization.bookShelfIds[selectedBook.id]);
 
@@ -1506,7 +1501,7 @@ function ShelfOrganizer({
         <div className="shelf-organizer-body">
           <nav className="shelf-organizer-list" aria-label="Bookshelves">
             {manifest.shelves.map((shelf) => {
-              const count = shelfCounts.get(shelf.id) || 0;
+              const count = shelf.bookCount;
               const number = (shelf.bayIndex || 0) + 1;
               return (
                 <button key={shelf.id} type="button" className={shelf.id === activeShelf.id ? "active" : ""} aria-pressed={shelf.id === activeShelf.id} onClick={() => (setShelfId(shelf.id), setNotice(undefined))}>
@@ -1519,7 +1514,7 @@ function ShelfOrganizer({
           </nav>
           <div className="shelf-organizer-editor">
             <section>
-              <span>Shelf {shelfNumber}</span>
+              <span>Shelf {shelfNumber} · {activeShelf.bookCount} of {capacity} books</span>
               <h2>{activeShelf.label}</h2>
               <form onSubmit={saveTitle}>
                 <label htmlFor="shelf-title">Shelf title</label>
