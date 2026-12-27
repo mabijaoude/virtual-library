@@ -6,6 +6,15 @@ import { pivotMovement, type RoomTime, type SurfaceMotion } from "./roomTime";
 
 const pivot = new THREE.Vector3(15.1, 4.8, -47);
 const up = new THREE.Vector3(0, 1, 0);
+const feedAxis = new THREE.Vector3(-.55,.68,.48).normalize();
+
+export function stationYaw(t: number) {
+  return .47 * Math.sin(.168 * t) + .11 * Math.sin(.36 * t);
+}
+
+export function stationAxis(t: number, target: THREE.Vector3) {
+  return target.copy(feedAxis).applyAxisAngle(up, stationYaw(t));
+}
 
 // Keep the existing per-instance triangle budget and the real terrain
 // support test. Clip one face into a bedding plane and break up the rest
@@ -77,7 +86,7 @@ export const polarSurfaces: SurfaceMotion = (material, _time, object) => {
   `);
   if (!["Tracking reflector", "Antenna feed lines"].includes(material.name)) return;
   const turn = pivotMovement(object, up, pivot);
-  return t => turn(.47 * Math.sin(.168 * t) + .11 * Math.sin(.36 * t));
+  return t => turn(stationYaw(t));
 };
 
 // On the existing graded wheel tracks. Three seconds of acceleration,
@@ -127,19 +136,60 @@ export function rollingGrousers(angle: RoomTime): Compile {
 // In vacuum only the illuminated ground is visible. Project the running
 // lights and the low-sun shadow onto the actual displaced surface, without
 // introducing a shadow map or a separate plane over the craters.
-export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.Texture, tracks = false): Compile {
+export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.Texture,
+  axis: { value: THREE.Vector3 }, tracks = false): Compile {
   return shader => {
     shader.uniforms.rover = location;
     shader.uniforms.rockShade = { value: shade };
-    const varying = "varying vec2 soil; varying float elevation;\n";
-    shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.uniforms.stationAxis = axis;
+    const varying = "varying vec2 soil; varying float elevation; varying float groundSun;\n";
+    shader.vertexShader = varying + (tracks ? "" : "attribute float sunlight;\n") + shader.vertexShader.replace("#include <begin_vertex>", `
       #include <begin_vertex>
       soil = transformed.xz;
       elevation = transformed.y;
+      groundSun = ${tracks ? "1." : "sunlight"};
     `);
     shader.fragmentShader = atmosphere + varying + `
       uniform vec2 rover;
       uniform sampler2D rockShade;
+      uniform vec3 stationAxis;
+
+      // Project in the plane normal to the real sun. The joint lines between
+      // the two solar wings stay visible even on the compact terrain mesh.
+      float stationShade(vec3 ground) {
+        if (ground.z < -51. || ground.x < -27. || ground.x > 93.) return 0.;
+        vec3 sun = normalize(vec3(-82.,12.,-42.));
+        vec3 side = normalize(vec3(42.,0.,-82.));
+        vec3 high = cross(side,sun);
+        vec3 panel = ground - vec3(-22.8,2.059,-46.6);
+        vec2 q = vec2(abs(dot(panel,side)),dot(panel,high));
+        float wing = max(max(.57-q.x,q.x-6.36),abs(q.y)-1.60);
+        float post = max(q.x-.39,q.y);
+        // Back-project only toward the sun. A shadow cannot extend behind
+        // the foot of either mast when the ground slopes away.
+        float gap = dot(panel.xz,sun.xz) <= 0. ? min(wing,post) : 1.;
+
+        vec3 d = ground - vec3(15.1,4.8,-47.);
+        vec2 ray = vec2(abs(dot(d,side)),dot(d,high));
+        if (dot(d.xz,sun.xz) <= 0.) gap = min(gap,max(ray.x-.78,ray.y));
+        // Intersect the ray to the sun with the receiver bowl, approximated
+        // by axial height = .076 * radius^2, limited at its 3.68 m rim.
+        // The feed and this normal share the same paused station yaw.
+        if (max(ray.x,abs(ray.y)) < 5.) {
+          float z = dot(d,stationAxis), slope = dot(sun,stationAxis);
+          vec3 p = d - z*stationAxis, v = sun - slope*stationAxis;
+          float a = .076*dot(v,v);
+          float b = .152*dot(v,p) - slope;
+          float c = .076*dot(p,p) - z;
+          float discr = b*b-4.*a*c;
+          if (discr>=0.) {
+            vec2 t = (-b+vec2(-1.,1.)*sqrt(discr))/(2.*max(.0001,a));
+            vec2 rim = max(-t,z+slope*t-1.034);
+            gap = min(gap,min(rim.x,rim.y));
+          }
+        }
+        return 1.-smoothstep(-.043,.043,gap);
+      }
       // Interpolate comparisons, not encoded heights. The far side of a
       // boulder should fade across one texel even beside an empty texel.
       float shadeAt(vec2 at, float y) {
@@ -177,16 +227,16 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
       ` : ""}
       vec2 offset = (elevation + 1.02) * vec2(82./12.,42./12.);
       vec2 uvShadow = (soil + offset + vec2(36.,82.)) / vec2(96.,72.);
-      float shadow = shadeAt(uvShadow,elevation);
+      float shadow = max(shadeAt(uvShadow,elevation),stationShade(vec3(soil.x,elevation,soil.y)));
+      float contactShade = 0.;
       if (dot(p,p) < 676.) {
         // Near-field occlusion in the four contact patches is local to the
         // wheels. A low sun can project the body shadow several metres away.
         vec2 local = vehicleFrame(p) / 1.08;
-        vec2 contact = (abs(local) - vec2(1.08,.68)) / vec2(.292,.449);
-        float undercarriage = (1.-smoothstep(.52,1.39,abs(local.x))) *
-                              (1.-smoothstep(.5,1.21,abs(local.y)));
-        shadow = max(shadow,1.07*(1.-smoothstep(.44,1.76,dot(contact,contact))));
-        shadow = max(shadow, .86*undercarriage);
+        vec2 contact = (abs(local) - vec2(1.08,.68)) / vec2(.33,.48);
+        float undercarriage = (1.-smoothstep(.64,1.57,abs(local.x))) *
+                              (1.-smoothstep(.5,1.34,abs(local.y)));
+        contactShade = max(.98*(1.-smoothstep(.28,1.62,dot(contact,contact))),.82*undercarriage);
         vec2 q = vehicleFrame(p + offset) / 1.08;
         shadow = max(shadow,boxShade(q,vec3(0.,.82,0.),vec3(.91,.36,.95)));
         shadow = max(shadow,boxShade(q,vec3(0.,1.26,-.12),vec3(2.21,.06,.67)));
@@ -205,8 +255,7 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
       float streak = turbulence(soil*vec2(.74,1.44)+.11*gravel);
       float detail = (1.-smoothstep(.029,.26,fwidth(soil.x)));
       float speck = smoothstep(1.06,1.25,gravel)-.88*(1.-smoothstep(.31,.52,gravel));
-      diffuseColor.rgb *= (.91+.18*streak+nearField*(.27*(streak-.5)+.41*speck*detail))
-                        * (1. - .91*shadow);
+      diffuseColor.rgb *= .91+.18*streak+nearField*(.27*(streak-.5)+.41*speck*detail);
     `).replace("#include <emissivemap_fragment>", `
       #include <emissivemap_fragment>
       vec2 drive = vehicleFrame(p);
@@ -214,6 +263,12 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
       float width = .28+.156*max(0.,drive.y);
       float footprint = 1.-smoothstep(.04,width,abs(abs(drive.x)-.72));
       totalEmissiveRadiance += vec3(.062,.084,.11)*range*footprint;
+    `).replace("#include <opaque_fragment>", `
+      // The low sun creates a strong grazing reflection. Attenuate it with
+      // the diffuse light, preserving the headlamps beyond the front axle.
+      outgoingLight = (outgoingLight-totalEmissiveRadiance)
+        * min(1.-.78*shadow, .21+.79*groundSun) * (1.-contactShade) + totalEmissiveRadiance;
+      #include <opaque_fragment>
     `);
   };
 }

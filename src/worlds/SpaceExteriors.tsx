@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { ResolvedQuality, WorldDefinition } from "./types";
 import { createRockShade } from "./polarShade";
 import { RoomClock } from "./roomTime";
-import { breccia, clearSurveyLane, ejecta, planetWeather, regolithLight, surveyDistance, surveyPosition } from "./polarSurvey";
+import { breccia, clearSurveyLane, ejecta, planetWeather, regolithLight, stationAxis, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LunarSurveyRover } from "./LunarRover";
 import { cloudSurface, cloudVertex, dustLane, ringSurface, ringVertex, satelliteSurface, skyVertex } from "./arkshipSky";
 import { planetPosition, satellitePosition } from "./starboard";
@@ -39,8 +39,9 @@ export function LunarExterior({ world, quality, reducedMotion }: {
   const location = useMemo(() => ({ value: surveyPosition(surveyDistance(0), new THREE.Vector2()) }), []);
   const shade = useMemo(() => createRockShade(quality === "lite"), [quality]);
   useEffect(() => () => shade.texture.dispose(), [shade]);
-  const illumination = useMemo(() => regolithLight(location, shade.texture), [location, shade]);
-  const tracksLight = useMemo(() => regolithLight(location, shade.texture, true), [location, shade]);
+  const feed = useMemo(() => ({ value: stationAxis(0, new THREE.Vector3()) }), []);
+  const illumination = useMemo(() => regolithLight(location, shade.texture, feed), [location, shade, feed]);
+  const tracksLight = useMemo(() => regolithLight(location, shade.texture, feed, true), [location, shade, feed]);
   const weather = useMemo(() => planetWeather(time), [time]);
   const sourceMaps = useTexture({
     color: "/worlds/assets/exteriors/lunar-surface-color.webp",
@@ -88,6 +89,7 @@ export function LunarExterior({ world, quality, reducedMotion }: {
 
   useFrame(() => {
     surveyPosition(surveyDistance(time.value), location.value);
+    stationAxis(time.value, feed.value);
     if (!earth.current) return;
     // The observatory is too small to produce visible parallax on Earth.
     earth.current.position.copy(camera.position);

@@ -2,7 +2,7 @@ import { cloneElement, createElement, isValidElement, type ReactElement, type Re
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LunarExterior } from "./SpaceExteriors";
-import { surveyDistance, surveyPosition } from "./polarSurvey";
+import { polarSurfaces, stationAxis, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LUNAR_ROVER, lunarSurfaceSampler } from "./lunarTerrain";
 import { getWorld } from "./registry";
 import { mountTestScene, sceneMeshes, type SceneTestHooks } from "./sceneTestUtils";
@@ -54,6 +54,23 @@ function geometryTree(node: ReactNode): ReactNode {
   if (props.geometry instanceof THREE.BufferGeometry) children.unshift(createElement("primitive", { object: props.geometry, attach: "geometry" }));
   return cloneElement(node as ReactElement<Record<string, unknown>>, replacements, ...children);
 }
+
+it("keeps the shadow projection aligned with the rotating lunar reflector", () => {
+  const reflector = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+  reflector.material.name = "Tracking reflector";
+  const turn = polarSurfaces(reflector.material, { value: 0 }, reflector);
+  expect(turn).toBeTypeOf("function");
+  const normal = new THREE.Vector3(-.55, .68, .48).normalize();
+  const projected = new THREE.Vector3();
+  for (const time of [0, 7, 25, 41, 0]) {
+    turn?.(time);
+    reflector.updateMatrixWorld();
+    const actual = normal.clone().transformDirection(reflector.matrixWorld);
+    expect(actual.distanceTo(stationAxis(time, projected))).toBeLessThan(1e-6);
+  }
+  reflector.geometry.dispose();
+  reflector.material.dispose();
+});
 
 function vertex(geometry: THREE.BufferGeometry, index: number, target = new THREE.Vector3()) {
   return target.fromBufferAttribute(geometry.getAttribute("position"), index);
@@ -176,6 +193,15 @@ describe.each(["lite", "balanced", "cinematic"] as const)("%s lunar exterior ter
     expect(farthest).toBeLessThan(world.cameraFar - 1);
     expect([ground, rocks, tracks, contacts].reduce((total, mesh) => total + renderedTriangles(mesh), 0))
       .toBeLessThanOrEqual(REPLACED_TRIANGLE_BUDGET[quality]);
+  });
+
+  it("bakes both shaded and sunlit ground into a normalized channel", () => {
+    const direct = ground.geometry.getAttribute("sunlight");
+    expect(direct.count).toBe(ground.geometry.getAttribute("position").count);
+    expect(direct.normalized).toBe(true);
+    const values = Array.from({ length: direct.count }, (_, i) => direct.getX(i));
+    expect(Math.min(...values)).toBeLessThan(.95);
+    expect(Math.max(...values)).toBe(1);
   });
 
   it("keeps all four rendered rover tires on the graded route", () => {

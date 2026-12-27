@@ -61,6 +61,7 @@ export function createLunarTerrain(quality: ResolvedQuality) {
   const positions = geometry.getAttribute("position");
   const uv = geometry.getAttribute("uv");
   const colors = new Float32Array(positions.count * 3);
+  const sunlight = new Uint8Array(positions.count);
   for (let i = 0; i < positions.count; i++) {
     const u = (i % (nx + 1)) / nx * 2 - 1;
     const v = Math.floor(i / (nx + 1)) / nz;
@@ -77,23 +78,14 @@ export function createLunarTerrain(quality: ResolvedQuality) {
       occlusion = Math.min(occlusion, 1 - 0.82 * THREE.MathUtils.smoothstep(obstruction, 0.015, 0.23));
       if (occlusion <= 0.18) break;
     }
-    // Bake only fixed structures here. The rover shadow follows its axles
-    // in regolithLight using the same direction as these fixed silhouettes.
-    const shadow = (cx: number, cz: number, length: number, radius: number) => {
-      const dx = x - cx, dz = z - cz;
-      const along = dx * 0.89 + dz * 0.456;
-      const cross = dz * 0.89 - dx * 0.456;
-      const distance = Math.hypot(cross, along - THREE.MathUtils.clamp(along, 0, length));
-      return 0.18 + 0.82 * THREE.MathUtils.smoothstep(distance, radius * 0.66, radius);
-    };
-    if (z > -54 && x > -30 && x < 74) {
-      occlusion *= Math.min(shadow(-22.8, -46.6, 17, .62), shadow(-14.7, -42.46, 21, 6.35),
-        shadow(15.1, -47, 40, 1.08), shadow(48.9, -29.7, 10.5, 3.84));
-    }
-    const shade = (0.78 + noise(x * 0.16, z * 0.16) * 0.055 + noise(x * 0.037, z * 0.037) * 0.1) * occlusion;
+    // Crater self-occlusion is diffuse and broad. Preserve it independently
+    // from the surface colour so it can suppress grazing reflections too.
+    sunlight[i] = Math.round(255 * occlusion);
+    const shade = .78 + noise(x * .16, z * .16) * .055 + noise(x * .037, z * .037) * .1;
     colors.set([shade, shade * 0.99, shade * 0.97], i * 3);
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("sunlight", new THREE.BufferAttribute(sunlight, 1, true));
   const indices = geometry.getIndex()!;
   for (let i = 0; i < indices.count; i += 3) {
     const b = indices.getX(i + 1);
