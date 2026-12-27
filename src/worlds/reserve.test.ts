@@ -44,6 +44,11 @@ describe.each(WORLDS)("$label reserve fittings", (world) => {
       }
       expect(low.length).toBeGreaterThan(0);
       expect(high.length).toBeGreaterThan(0);
+      // IDs on a drawer or box should not change when the other row fills.
+      const slips = parts.filter(p => p.detail>0).map(p => p.detail);
+      expect(slips.length).toBe(2*Math.round(world.bays[bayIndex].width/.83) + 2+bayIndex%3);
+      expect(new Set(slips).size).toBe(slips.length);
+      expect(slips.every(id => Math.floor((id-1)/16) === bayIndex)).toBe(true);
       const { position, rotationY, width } = world.bays[bayIndex];
       const { shelfDepth, boardWidth } = getShelfKitDimensions(world, width);
       for (const [row, set] of [[0, low], [4, high]] as const) {

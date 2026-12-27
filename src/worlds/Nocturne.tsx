@@ -1,3 +1,5 @@
+import { agedMetal, limestone, walnut } from "./atelierFinishes";
+import { finishMaterial } from "./surfaceFinish";
 import { useFrame } from "@react-three/fiber";
 import { useContext, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -116,17 +118,22 @@ export function Waxlight({ x, z, halo }: { x: number; z: number; halo: THREE.Tex
           depthWrite={false} blending={THREE.AdditiveBlending} />
       </sprite>
       <mesh ref={flame}>
-        <latheGeometry args={[wax, 12]} />
+        <latheGeometry args={[wax, 28]} />
         <shaderMaterial toneMapped={false}
-          vertexShader={`varying float y;
+          vertexShader={`varying float y, facing;
             void main(){
               y = position.y/.145;
+              facing = abs(dot(normalize(normalMatrix*normal), normalize(-(modelViewMatrix*vec4(position,1.)).xyz)));
               gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
             }`}
-          fragmentShader={`varying float y;
+          fragmentShader={`varying float y, facing;
             void main(){
-              vec3 tint = mix(vec3(.32,.35,.93),vec3(1.,.73,.32), smoothstep(.02,.29,y));
-              gl_FragColor = vec4(mix(tint,vec3(1.,.17,.018),smoothstep(.45,.97,y)),1.);
+              float core = smoothstep(.18,.87,facing);
+              vec3 tint = mix(vec3(.15,.29,.88),vec3(1.,.51,.12),smoothstep(.025,.215,y));
+              float heat = smoothstep(.07,.32,y)*(1.-smoothstep(.45,.99,y));
+              tint = mix(tint,vec3(1.,.98,.69),heat*(.35+.65*core));
+              tint = mix(tint,vec3(.97,.125,.008),.83*smoothstep(.42,.99,y));
+              gl_FragColor = vec4(tint,1.);
               #include <colorspace_fragment>
             }`} />
       </mesh>
@@ -155,24 +162,67 @@ const finishes: Record<string,string> = {
     float tooth = turbulence(localPoint.xz*116.);
     diffuseColor.rgb *= .91+.16*tooth;
     totalEmissiveRadiance += diffuseColor.rgb * vec3(.185,.213,.29) * skyLight(seconds);`,
+  "Pooled beeswax": `
+    float core = smoothstep(1.512,1.647,localPoint.y);
+    float drips = turbulence(localPoint.xz*81.);
+    diffuseColor.rgb *= .71 + .19*drips;
+    totalEmissiveRadiance += vec3(.39,.186,.041)*(.2+core*core*1.9)*(.94+.08*sin(seconds*6.7+localPoint.z));
+  `,
   "Crimson Runner": `
     float pile = turbulence(localPoint.xz*vec2(83.,116.));
-    diffuseColor.rgb *= .85+.24*pile;`
+    vec2 loom = vec2(abs(localPoint.x),localPoint.z);
+    float warp = turbulence(loom*vec2(7.,2.6));
+    vec2 leaf = fract(loom*vec2(4.8,2.5))-.5;
+    float point = abs(leaf.x)+abs(leaf.y)+.046*cos(leaf.y*14.);
+    float brocade = 1.-smoothstep(.017,.059,abs(point-.412));
+    float braid = abs(loom.x-1.111+.031*sin(31.416*loom.y));
+    float selvage = (1.-smoothstep(.013,.028,braid)) + .62*(1.-smoothstep(.006,.012,abs(loom.x-1.053)));
+    diffuseColor.rgb *= (.61+.32*pile+.28*warp) * (.92 + .34*brocade);
+    diffuseColor.rgb += vec3(.232,.123,.038)*selvage;`
 };
 
-export const gothicSurfaces: SurfaceMotion = (material, time) => {
+export const gothicSurfaces = (ink: THREE.Texture | null): SurfaceMotion => (material, time) => {
   const fragment = finishes[material.name];
-  if (!fragment) return;
+  if (!fragment) {
+    if (["Gilded bosses","Chased candle stands","Wax and torch fittings","Forged grille","Manuscript fittings"].includes(material.name)) {
+      finishMaterial(material, "chased", agedMetal);
+    }
+    if (material.name === "Vault mouldings") finishMaterial(material,"vault",limestone);
+    return;
+  }
   material.customProgramCacheKey = () => "nave-" + material.name;
   material.onBeforeCompile = shader => {
+    const paper = material.name === "Ruled vellum" && ink;
     const varying = "varying vec3 localPoint;\n";
+    if (paper) shader.uniforms.inkPlate = { value: ink };
     shader.uniforms.seconds = time;
     shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>", `
       #include <begin_vertex>
       localPoint = (modelMatrix*vec4(position,1.)).xyz;`);
-    shader.fragmentShader = varying + "uniform float seconds;\n" + weather + atmosphere +
+    shader.fragmentShader = (paper ? "uniform sampler2D inkPlate;\n" : "") + varying + "uniform float seconds;\n" + weather + atmosphere +
       shader.fragmentShader.replace("#include <emissivemap_fragment>", `
         #include <emissivemap_fragment>
+        ${paper ? `
+          // Project along the lectern's normal. The chart follows the
+          // curved paper right to the crease and never hovers above it.
+          vec2 book = localPoint.yz - vec2(1.127,-11.69);
+          float d = dot(book,vec2(-sin(.421),cos(.421)));
+          vec2 coord = vec2(.5+localPoint.x,1.-(d+.319)/.685);
+          vec3 pigment = texture2D(inkPlate,coord).rgb;
+          float guard = smoothstep(.039,.057,abs(localPoint.x));
+          diffuseColor.rgb *= mix(vec3(1.),pigment,guard);
+        ` : ""}
         ${fragment}`);
   };
+  if (material.name === "Lectern joinery") finishMaterial(material, "lectern", walnut);
+  if (material.name === "Web masonry") finishMaterial(material, "cut-stone", `
+    vec2 wall = vec2(pt.x+.86*pt.z,pt.y);
+    vec2 course = wall/vec2(1.34,.598);
+    course.x += .5*mod(floor(course.y),2.);
+    vec2 edge = .5-abs(fract(course)-.5);
+    float joint = min(edge.x*1.34,edge.y*.598);
+    float shade = .22*(1.-smoothstep(.003,.014,joint))*(1.-smoothstep(2.91,6.43,pt.y));
+    diffuseColor.rgb *= .96 + .16*grain(floor(course)*3.46) - shade;
+    surfaceRelief = .00086*rawGrain(plane*97.);
+  `);
 };

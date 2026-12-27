@@ -6,6 +6,7 @@ import { getBayAnchor, getShelfKitDimensions, getShelfTop, SCROLL_CELL_BASE_Y, S
 import { SCROLL_BAY_DESIGN } from "./scrollBay";
 import { reserveFittings } from "./reserve";
 import { caseShading } from "./caseShading";
+import { caseFinish } from "./caseFinish";
 import type { ResolvedQuality, WorldDefinition } from "./types";
 
 type BoxTransform = {
@@ -15,7 +16,8 @@ type BoxTransform = {
   rotation?: [number, number, number];
 };
 
-export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1, aoMap }: {
+export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1, aoMap, finish }: {
+  finish?: NonNullable<ReturnType<typeof caseFinish>> & { detail: Float32Array };
   transforms: BoxTransform[];
   aoMap?: THREE.Texture;
   color: string;
@@ -57,8 +59,10 @@ export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness =
   if (!transforms.length) return null;
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, transforms.length]} castShadow={castShadow} receiveShadow={receiveShadow}>
-      <boxGeometry />
-      <meshStandardMaterial color={color} map={map} aoMap={aoMap} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
+      <boxGeometry>
+        {finish && <instancedBufferAttribute attach="attributes-detail" args={[finish.detail, 1]} />}
+      </boxGeometry>
+      <meshStandardMaterial {...finish?.material} color={color} map={map} aoMap={aoMap} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
     </instancedMesh>
   );
 }
@@ -241,11 +245,18 @@ function TexturedShelfBays(props: ShelfBaysProps) {
 
 function ShelfBayList({ shelves, world, quality, shelfMaps }: ShelfBaysProps & { shelfMaps?: ShelfMaps }) {
   const reserve = useMemo(() => reserveFittings(world, shelves), [world, shelves]);
+  // Occupancy changes the per-instance references, not the room's type plate.
+  const visible = reserve.length > 0;
+  const plate = useMemo(() => caseFinish(world, visible), [world, visible]);
+  useEffect(() => () => plate?.slips.dispose(), [plate]);
+  const finish = useMemo(() => plate && ({
+    ...plate, detail: new Float32Array(reserve.map(part => part.detail))
+  }), [plate, reserve]);
   const shading = useMemo(() => caseShading(world), [world]);
   useEffect(() => () => Object.values(shading).forEach(texture => texture.dispose()), [shading]);
   return (
     <group>
-      <InstancedBoxes transforms={reserve} aoMap={shading.drawers} color="#ffffff" roughness={0.69} metalness={0.12} castShadow={false} />
+      <InstancedBoxes transforms={reserve} finish={finish} aoMap={shading.drawers} color="#ffffff" roughness={0.69} metalness={0.12} castShadow={false} />
       {shelves.map((shelf) => {
         const anchor = getBayAnchor(world, shelf.bayIndex || 0);
         return (

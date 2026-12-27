@@ -68,7 +68,7 @@ function BotanicalRelief({ maps }: { maps: ReturnType<typeof useLoggiaStone> }) 
   }))), []);
   return <group name="Laurel and carved vessel relief">
     <RenaissanceInstances parts={[gardenPart(0, -0.85, 0.08, 0.78, 0.78, 0.33)]}>
-      <latheGeometry args={[URN_PROFILE, 24]} /><meshStandardMaterial color="#ded1b2" {...maps} roughness={0.61} normalScale={new THREE.Vector2(0.08, 0.08)} />
+      <latheGeometry args={[URN_PROFILE, 18]} /><meshStandardMaterial color="#ded1b2" {...maps} roughness={0.61} normalScale={new THREE.Vector2(0.08, 0.08)} />
     </RenaissanceInstances>
     <InstancedBoxes transforms={[gardenPart(0, -0.93, 0.11, 0.8, 0.13, 0.25), gardenPart(0, 0.22, 0.11, 0.025, 1.3, 0.025)]} color="#cfbc92" roughness={0.65} castShadow={false} />
     <RenaissanceInstances parts={leaves}><icosahedronGeometry args={[1, 1]} /><meshStandardMaterial color="#9e996e" metalness={0.12} roughness={0.67} /></RenaissanceInstances>

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { ResolvedQuality, WorldDefinition } from "./types";
 import { createRockShade } from "./polarShade";
 import { RoomClock } from "./roomTime";
-import { clearSurveyLane, planetWeather, regolithLight, surveyDistance, surveyPosition } from "./polarSurvey";
+import { breccia, clearSurveyLane, ejecta, planetWeather, regolithLight, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LunarSurveyRover } from "./LunarRover";
 import { cloudSurface, cloudVertex, dustLane, ringSurface, ringVertex, satelliteSurface, skyVertex } from "./arkshipSky";
 import { planetPosition, satellitePosition } from "./starboard";
@@ -152,6 +152,8 @@ function LunarRockField({ quality, height, shade, maps }: {
   maps: { color: THREE.Texture; grain: THREE.Texture };
 }) {
   const rocks = useRef<THREE.InstancedMesh>(null);
+  const block = useMemo(breccia, []);
+  useEffect(() => () => block.dispose(), [block]);
   const contacts = useRef<THREE.Mesh>(null);
   const contactMap = useMemo(() => {
     const data = new Uint8Array(32 * 32 * 4);
@@ -218,9 +220,8 @@ function LunarRockField({ quality, height, shade, maps }: {
   }, [count, height, shade]);
   return (
     <>
-      <instancedMesh ref={rocks} args={[undefined, undefined, count]} frustumCulled={false}>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial map={maps.color} bumpMap={maps.grain} bumpScale={.032} color="#b8b6af" roughness={1} metalness={0} envMapIntensity={0} />
+      <instancedMesh ref={rocks} geometry={block} args={[block, undefined, count]} frustumCulled={false}>
+        <meshStandardMaterial onBeforeCompile={ejecta} customProgramCacheKey={() => "breccia"} map={maps.color} bumpMap={maps.grain} bumpScale={.032} color="#b8b6af" roughness={1} metalness={0} envMapIntensity={0} />
       </instancedMesh>
       <mesh ref={contacts} name="Regolith rock contact shading" frustumCulled={false}>
         <meshBasicMaterial map={contactMap} color="#111211" transparent opacity={0.65} depthWrite={false}

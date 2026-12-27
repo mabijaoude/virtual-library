@@ -2129,29 +2129,16 @@ function ArkshipNavigationWall() {
 
 /** Glass shade and its articulated brass yoke are seated on the green blotter. */
 function HeritageBankerLamps() {
+  const profile = useMemo(() => [
+    [.002,-.276],[.068,-.276],[.096,-.272],[.119,-.264],[.132,-.25],[.137,-.221],
+    [.14,-.178],[.14,.178],[.137,.221],[.132,.25],[.119,.264],[.096,.272],[.068,.276],[.002,.276]
+  ].map(([r,y]) => new THREE.Vector2(r,y)), []);
   return (
     <group position={[0, 0.964, 1.2]}>
-      <mesh position-y={0.032} castShadow>
-        <cylinderGeometry args={[0.163, 0.204, 0.064, 32]} />
-        <meshStandardMaterial color="#b5823d" metalness={0.52} roughness={0.3} />
-      </mesh>
-      <mesh position-y={0.206} castShadow>
-        <cylinderGeometry args={[0.028, 0.048, 0.302, 20]} />
-        <meshStandardMaterial color="#dfb15c" metalness={0.56} roughness={0.31} />
-      </mesh>
-      <InstancedBoxes color="#dfb15c" metalness={0.52} roughness={0.32} transforms={[
-        { position: [0, 0.34, 0], scale: [0.626, 0.025, 0.03] },
-        ...[-1, 1].flatMap(side => [
-          { position: [side*0.302, 0.418, 0] as [number, number, number], scale: [0.023, 0.174, 0.035] as [number, number, number] },
-          { position: [side*0.29, 0.497, 0] as [number, number, number], scale: [0.079, 0.041, 0.039] as [number, number, number] }
-        ]),
-        { position: [-0.18, 0.327, 0.061], scale: [0.006, 0.192, 0.006] },
-        { position: [-0.18, 0.23, 0.061], scale: [0.016, 0.029, 0.016] }
-      ]} />
       <mesh position-y={0.481} rotation-z={Math.PI / 2} castShadow>
-        <cylinderGeometry args={[0.135, 0.135, 0.553, 28, 1, false, -0.23, Math.PI + 0.46]} />
-        <meshPhysicalMaterial color="#0a5b41" emissive="#077350" emissiveIntensity={0.57}
-          clearcoat={0.64} clearcoatRoughness={0.16} roughness={0.29} side={THREE.DoubleSide} />
+        <latheGeometry args={[profile, 44, -.23, Math.PI+.46]} />
+        <meshPhysicalMaterial color="#0a5b41" emissive="#075238" emissiveIntensity={0.63}
+          clearcoat={0.82} clearcoatRoughness={0.15} roughness={0.26} side={THREE.DoubleSide} />
       </mesh>
       <mesh position-y={0.461} rotation-z={Math.PI / 2}>
         <capsuleGeometry args={[0.049, 0.33, 4, 12]} />

@@ -933,6 +933,8 @@ def build_foundry() -> None:
         (11.15,0,7.3,-math.pi/2,4.2)]
     add_standard_anchors("foundry", bays, (-4.14,1.82,8.31))
     add_collider("INDEX", (-2.25,2.25,2.65,4.1))
+    from rooms.foundry import valve_clearances
+    valve_clearances(add_collider)
     for side in (-1,1):
         x = side*5.4
         add_collider(f"RELAY_{side}", (x-1.9,x+1.9,9.34,10.38))

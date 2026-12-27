@@ -1,3 +1,5 @@
+import { agedMetal } from "./atelierFinishes";
+import { finishMaterial, surface } from "./surfaceFinish";
 import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -68,13 +70,35 @@ export const tableContact: THREE.MeshPhysicalMaterial["onBeforeCompile"] = shade
 };
 
 const finishes: Record<string,string> = {
-  "Reeded lacquer": `
+  "Espresso": `
     vec2 coffee = vec2(abs(salonPoint.x)-3.648,salonPoint.z+1.507);
-    if (length(coffee)<.068 && salonPoint.y>.941 && salonPoint.y<.952) {
-      float crema = smoothstep(.041,.065,length(coffee)+.007*turbulence(coffee*119.));
-      diffuseColor.rgb = mix(vec3(.043,.013,.004),vec3(.44,.19,.045),crema*.72);
-      roughnessFactor = .19;
-    }`,
+    float radius = length(coffee);
+    float turn = atan(coffee.y,coffee.x);
+    float marble = turbulence(coffee*106.+vec2(sin(turn+101.*radius),cos(turn+117.*radius)));
+    float bubble = turbulence(coffee*581.);
+    float crema = smoothstep(.03,.066,radius+.02*(marble-.5));
+    float froth = smoothstep(.57,.81,bubble)*crema;
+    diffuseColor.rgb = mix(vec3(.043,.013,.004),vec3(.574,.267,.078),.85*crema+.14*marble);
+    diffuseColor.rgb += vec3(.133,.081,.023)*froth;
+    roughnessFactor = .126+.275*crema;`,
+  "Opaline shades": `
+    vec2 center = vec2(abs(salonPoint.x)-3.97,salonPoint.z+1.74);
+    float radial = length(center);
+    float angle = atan(center.y,center.x);
+    float clous = pow(.5+.5*cos(12.*angle),8.) * smoothstep(.026,.173,radial);
+    float shade = (.66+smoothstep(.081,.247,radial)*.73)*(1.-.24*clous);
+    float veins = turbulence(salonPoint.xz*12.+4.*salonPoint.y);
+    totalEmissiveRadiance *= shade * (.61+.35*veins);
+    diffuseColor.rgb *= .69+.29*veins;`,
+  "Opal dials": `
+    vec2 dial = vec2(min(abs(salonPoint.x),abs(salonPoint.z)),salonPoint.y-2.294);
+    float r = length(dial);
+    float spokes = cos(48.*atan(dial.y,dial.x));
+    float focus = smoothstep(.034,.174,r)*(1.-smoothstep(.195,.228,r));
+    float glint = sin(293.*r)*.032 + spokes*.054;
+    float dark = .38*smoothstep(.369,.436,r)+.29*(1.-smoothstep(.0,.069,r));
+    diffuseColor.rgb *= .97-dark+glint*focus;
+    totalEmissiveRadiance *= .78-.63*dark+.35*focus*glint;`,
   "Veined alabaster": `
     vec2 p = salonPoint.xz + salonPoint.y*vec2(.74,.63);
     float vein = turbulence(p*9.) + .37*turbulence(p*24.);
@@ -98,8 +122,24 @@ export function salonSurfaces(wall: { value: number }): SurfaceMotion {
     if (material.name === "Clock gallery brass") {
       material.color.set("#ffffff");
       material.metalness = .54;
+      finishMaterial(material, "opal-rim", agedMetal);
       return;
     }
+    if (material.name === "Brushed gilt" || material.name === "Cafe silver") {
+      finishMaterial(material,"burnished",agedMetal);
+    }
+    if (material.name === "Malachite") finishMaterial(material,"banded",`
+      float flow = grain(plane*3.)+.45*grain(plane*6.);
+      float stripe = sin(31.*flow+pt.y*7.);
+      diffuseColor.rgb *= .87+.38*flow+.116*stripe+.21*grain(plane*46.);
+    `);
+    if (material.name === "Ivory bone china") finishMaterial(material,"china",`
+      vec2 axis = vec2(abs(pt.x)-3.648,pt.z+1.507);
+      float rim = length(axis);
+      float shade = smoothstep(.047,.092,rim)+smoothstep(.86,.92,pt.y);
+      diffuseColor.rgb *= .65+.43*min(1.,shade);
+      surfaceRelief = .000054*rawGrain(plane*155.);
+    `);
     const marble = material.name === "Athenaeum Marble";
     const fragment = finishes[material.name];
     if (!fragment && !marble) return;
@@ -131,3 +171,18 @@ export function useSalonSurfaces(paused: boolean) {
   }, -1);
   return useMemo(() => salonSurfaces(wall), [wall]);
 }
+
+// Shift the nap with the seven padded channels. The surface is fixed to
+// the frame, independent of the table lamp and the clock animation.
+export const mohair = surface(`
+  vec2 delta = vec2(abs(pt.x)-2.65,pt.z+2.65);
+  vec2 seat = vec2(delta.y+delta.x,delta.y-delta.x)*.70711;
+  float pitch = abs(fract(seat.x/.178+.5)-.5);
+  float ribs = smoothstep(.3,.501,pitch)*smoothstep(.65,.77,pt.y)
+             * (1.-smoothstep(-.24,-.17,seat.y));
+  float back = smoothstep(-.427,-.13,seat.y);
+  float tuck = smoothstep(.397,.651,abs(seat.x))*(1.-smoothstep(.65,.85,pt.y));
+  float thread = rawGrain(vec2(seat.x*241.,(pt.y+seat.y*.47)*127.));
+  diffuseColor.rgb *= (.956+.21*back-.37*ribs-.27*tuck)*(.96+.19*thread+.17*grain(plane*8.4));
+  surfaceRelief = .00092*thread;
+`);

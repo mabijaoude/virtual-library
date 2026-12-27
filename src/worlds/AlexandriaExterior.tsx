@@ -34,12 +34,38 @@ export function AlexandriaHarborExterior({ quality, backplateUrl }: Props) {
   );
 }
 
+// Preserve the old photograph's angular scale and waterline. A curved cap
+// turns its blue upper margin into a sky that is continuous above the portico.
+export function harborSky() {
+  const dome = new THREE.CylinderGeometry(74, 74, 72, 144, 8, true);
+  const { position, uv } = dome.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const row = Math.round(uv.getY(i) * 8);
+    const angle = Math.max(0, row - 2) * Math.PI / 12;
+    const radius = row === 8 ? 0 : Math.cos(angle);
+    const t = row === 0 ? 0 : row === 1 ? .886 : 1 + angle;
+    const y = row <= 2 ? 72 * t - 36 : 36 + 35 * Math.sin(angle);
+    position.setXYZ(i, position.getX(i) * radius, y, position.getZ(i) * radius);
+    uv.setXY(i, (uv.getX(i) - .175) / .65, t);
+  }
+  return dome;
+}
+
+const skyFinish: THREE.MeshBasicMaterial["onBeforeCompile"] = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+    #include <map_fragment>
+    float air = smoothstep(.884, 1.21, vMapUv.y);
+    vec3 blue = mix(vec3(.148,.274,.314),vec3(.069,.183,.268),smoothstep(.91,2.4,vMapUv.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb,blue,air);
+  `);
+};
+
 function HarborCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
+  const sky = useMemo(harborSky, []);
   return (
     <group name="Continuous Alexandrian harbor cyclorama" raycast={() => null}>
-      <mesh position={[0, 10.5, 0]} renderOrder={-4}>
-        <cylinderGeometry args={[74, 74, 72, 96, 1, true, Math.PI * 0.35, Math.PI * 1.3]} />
-        <meshBasicMaterial map={backdrop} color="#d9d2bf" fog={false} toneMapped side={THREE.BackSide} />
+      <mesh geometry={sky} position={[0, 10.5, 0]} renderOrder={-4}>
+        <meshBasicMaterial map={backdrop} color="#d9d2bf" fog={false} toneMapped side={THREE.BackSide} onBeforeCompile={skyFinish} />
       </mesh>
     </group>
   );
@@ -69,11 +95,18 @@ function rigMaterial(time: RoomTime) {
         float panel = abs(fract((u + 1.) * 4.0) - .5);
         float seam = smoothstep(.452,.496,panel);
         float fold = sin(37.7 * u + .71 * p.y);
-        diffuseColor.rgb *= 1.32 + .114 * fold + .096 * rigCoord.w - .245 * seam + .087 * detail * (noise - .5);
+        float lift = sin(48.*u + 3.7*sin(4.9*u) + p.y);
+        float wrinkle = lift * (.073+.15*abs(u)) * (1.-smoothstep(1.68,2.92,p.y));
+        float stay = 1. - smoothstep(.04,.114,abs(p.x-.044*p.y+.08));
+        float yard = 1. - smoothstep(0.,.19,3.19+.11*u-p.y);
+        diffuseColor.rgb *= 1.23 + .13 * fold + .16 * rigCoord.w - .32 * seam
+            + wrinkle - .16*stay - .28*yard + .15*detail*(noise-.5);
       } else {
         float plank = fract(9. * (p.y - .46 * pow(abs(p.x / 2.64), 4.)));
         float grain = sin(201.0 * p.y + 3. * sin(3. * p.x));
-        diffuseColor.rgb *= 1.07 - .22 * smoothstep(.89,1.,plank) + .072 * grain * detail;
+        float scum = 1.-smoothstep(-.316,-.136,p.y);
+        float caulk = .31 * smoothstep(.84,1.,plank);
+        diffuseColor.rgb *= (1.04 - caulk + .136 * grain * detail) * (1.-.54*scum);
       }
     `);
   };

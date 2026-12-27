@@ -3,7 +3,8 @@
 from math import cos, pi, sin, tau
 from random import Random
 
-from atelier import UP, Vector
+from atelier import FRONT, RIGHT, UP, Vector
+from rooms.botany import leaf, radial, tint
 
 BLUE = "#236098"
 SEA = "#2a8984"
@@ -99,42 +100,7 @@ def furnish(w):
                     STONE if j % 2 else SEA,
                     (0, -a, 0),
                 )
-    # Warm shaded terracotta oil vessels sit at the ends of the writing tables.
-    for sign in (-1, 1):
-        x = sign * 4.71
-        paint.lathe(
-            (x, 0.9, -7.21),
-            [
-                (0.12, 0),
-                (0.15, 0.036),
-                (0.086, 0.1),
-                (0.084, 0.19),
-                (0.18, 0.31),
-                (0.19, 0.41),
-                (0.11, 0.46),
-                (0.06, 0.55),
-                (0.075, 0.59),
-            ],
-            OCHRE,
-            24,
-        )
-        gold.band((x, 1.255, -7.21), 0.187, 0.021, 0.036, INK, 24)
-        gold.band((x, 1.49, -7.21), 0.076, 0.021, 0.032, GOLD, 24)
-        for dx in (-1, 1):
-            paint.tube(
-                [
-                    (x + dx * 0.12, 1.18, -7.21),
-                    (x + dx * 0.258, 1.3, -7.21),
-                    (x + dx * 0.242, 1.409, -7.21),
-                    (x + dx * 0.058, 1.43, -7.21),
-                ],
-                0.021,
-                OCHRE,
-            )
-        for j in range(3):
-            p = (sign * (2.84 + 0.062 * j), 0.962 + 0.095 * (j == 2), -7.28 + (j % 2) * 0.13)
-            paint.lathe(p, [(0.059, -0.294), (0.059, 0.294)], STONE, 12, (1, 0, 0))
-            gold.band(p, 0.059, 0.009, 0.038, OCHRE, 12, (1, 0, 0))
+    scriptorium(w)
 
     # Projecting sun disk and shadow reveal on the plain return opposite
     # the ninth cabinet. The door frame, painted panel and aisle stay clear.
@@ -146,6 +112,126 @@ def furnish(w):
         paint.box((6.28, y, 10.684), (4.32, 0.126, 0.26), BLUE)
     mosaic(w)
     harbor(w)
+
+
+def scriptorium(w):
+    """Wheel-thrown oil jars, hollow scrolls and the scribe's tools."""
+    ware = w.batch("Painted amphorae", .026, .454, smooth=True)
+    cane = w.batch("Reed carriers", rough=.788, smooth=True)
+    paper = w.batch("Papyrus coils", rough=.86, smooth=True)
+    ink = w.batch("Geometry studies", rough=.902)
+    slip, clay = "#252231", "#c46842"
+    for sign in (-1, 1):
+        foot = Vector((4.71*sign, .90, -7.21))
+        # Foot, concave waist, shoulder, open rim and a dark interior. Paint
+        # follows the wheel so the frieze cannot separate at grazing angles.
+        sections = [(.091, 0), (.119, .002), (.128, .009), (.127, .02), (.12, .027),
+                    (.105, .032), (.101, .043), (.082, .05), (.067, .063), (.058, .084),
+                    (.059, .103), (.07, .127), (.092, .157), (.132, .2), (.15, .226),
+                    (.165, .254), (.177, .285), (.185, .322), (.188, .359), (.187, .383),
+                    (.18, .407), (.166, .431), (.144, .45), (.121, .465), (.097, .477),
+                    (.072, .494), (.061, .513), (.057, .534), (.057, .563), (.06, .576),
+                    (.075, .583), (.083, .595), (.083, .606), (.077, .611), (.063, .612),
+                    (.056, .609), (.05, .599), (.045, .57), (.044, .528), (.047, .515),
+                    (.062, .485), (.087, .461), (.13, .438), (.158, .396), (.16, .35)]
+        ware.lathe(foot, sections, clay, 64)
+        for side in (-1, 1):
+            path = []
+            for k in range(23):
+                t = k/22
+                q = 1-t
+                # Handles grow out of the shoulder then roll into the neck.
+                u = .158*q**3 + 3*.318*t*q*q + 3*.205*q*t*t + .05*t**3
+                v = .419*q**3 + 3*.482*t*q*q + 3*.609*q*t*t + .552*t**3
+                path.append(foot + RIGHT*(side*u) + UP*v)
+            ware.tube(path,.0175,slip,sides=12)
+            ware.tube([p + FRONT*.015 for p in path],.0034,"#dea361",sides=6)
+            ware.tube([p - FRONT*.015 for p in path],.0034,"#dea361",sides=6)
+
+        # The rush carrier and wind-driven palm leaves need distinct finishes
+        # so the optimized scene never animates a basket with the canopy.
+        base = Vector((sign*5.9,.012,-5.8))
+        cane.lathe(base,[(.276,0),(.307,.009),(.32,.053),(.386,.61),(.378,.711),
+                         (.391,.753),(.389,.786),(.369,.797),(.338,.784),(.338,.73),
+                         (.344,.603),(.281,.111)],"#b48046",44)
+        for y,r in ((.054,.32),(.091,.325),(.647,.383),(.691,.381),(.742,.385),(.781,.384)):
+            cane.band(base+UP*y,r,.025,.021,"#643a28" if y<.73 else "#d8a464",44)
+        for i in range(26):
+            a = i*tau/26
+            cane.tube([base+UP*.068+radial(a)*.321,base+UP*.598+radial(a)*.385,
+                       base+UP*.742+radial(a)*.383],.006,"#d5984b",radial(a+pi/2),5)
+        rng = Random(73 + sign)
+        for i in range(10):
+            u = radial(i*tau/8+.44*sign)
+            d = .175 if i < 8 else .044
+            axis = (UP + u * (rng.uniform(.051,.139) if i<8 else .012)).normalized()
+            if i>=8:
+                u = FRONT * (-1 if i==8 else 1)
+            length = rng.uniform(.879,1.211)
+            roll(paper,base+UP*.123+u*d+axis*(length/2),axis,length,.055 if i<8 else .041,rng)
+        for j in range(3):
+            z = -7.308 + .127*(j%2) + .063*(j//2)
+            center = Vector((sign*(2.858+.032*j),.959 + .101*(j==2),z))
+            roll(paper,center,RIGHT,.584,.058,rng)
+
+        # The diagram sits on top of the paper stack. Two different geometric
+        # constructions echo the instrument at the centre of the library.
+        angle = -sign*.04
+        def page(x,z):
+            return Vector((3.75*sign + x*cos(angle) + z*sin(angle),
+                           .921, -7 + z*cos(angle) - x*sin(angle)))
+
+        def line(x,z,u,v,color=slip,width=.0023):
+            ink.beam(page(x,z),page(u,v),width,.0008,color,UP)
+
+        def circle(x,z,r,color=slip):
+            ink.rail([page(x+cos(i*tau/64)*r,z+sin(i*tau/64)*r) for i in range(64)],
+                     .0023,.00085,color,UP,True)
+        for j in (-1,1):
+            line(-.349,.219*j,.349,.219*j,OCHRE)
+            line(.349*j,-.219,.349*j,.219,OCHRE)
+        if sign == 1:
+            circle(.116,0,.174)
+            circle(.116,0,.118,OCHRE)
+            for k in range(6):
+                a = k*pi/3
+                line(.116,0,.116+.174*cos(a),.174*sin(a))
+                line(.116+.174*cos(a),.174*sin(a),.116+.174*cos(a+pi/3),.174*sin(a+pi/3))
+        else:
+            for k in (-1,1):
+                circle(-.1+.071*k,0,.142)
+                line(-.1+.071*k,0,-.1,.123,OCHRE)
+                line(-.1+.071*k,0,-.1,-.123,OCHRE)
+            line(-.318,0,.119,0)
+        for j in range(10):
+            y = -.172+.037*j
+            span = rng.uniform(.115,.179)
+            for k in range(7):
+                t = (.304-k*span/7)*-sign
+                line(t,y,t+sign*span/10,y+rng.uniform(-.004,.004),OCHRE if j==0 else INK,.004)
+        # Split reed pen and tiny black and ochre ink cups.
+        pen = Vector((sign*4.28,.91,-6.944))
+        axis = Vector((.237*sign,0,-.971)).normalized()
+        cane.lathe(pen,[(.001,-.19),(.009,-.147),(.009,.164),(.007,.168)],"#c4934e",12,axis)
+        for dz,col in ((0,slip),(.117,OCHRE)):
+            p = Vector((sign*4.548,.90,-6.829+dz))
+            ware.lathe(p,[(.045,0),(.058,.012),(.055,.054),(.043,.055),(.041,.021)],slip,24)
+            ink.lathe(p,[(.041,.028),(.041,.033)],col,22)
+
+
+def roll(paper, p, axis, length, r, rng):
+    """The visible ends are concentric wrappings with a shaded recess."""
+    d = length/2
+    steps = 16 if axis.y > .5 else 24
+    color = rng.choice(("#f4d293","#ffdfad","#e7c285","#dec595"))
+    paper.lathe(p,[(r,-d),(r,d),(r*.88,d),(r*.88,-d)],color,steps,axis,True)
+    paper.lathe(p,[(r*.87,.003-d),(r*.87,d-.003),(r*.37,d-.003),
+                   (r*.37,.003-d)],"#d7ad6c",steps,axis,True)
+    for h in (-d,d):
+        paper.band(p+axis*(h*.998),r*.636,r*.126,.0025,IVORY,steps,axis)
+    paper.band(p,r*1.01,.003,.039,OCHRE if rng.random()<.57 else INK,steps,axis)
+    for t in (-.013,.013):
+        paper.band(p+axis*t,r*1.044,.0018,.003,GOLD,steps,axis)
 
 
 def mosaic(w):
@@ -213,7 +299,7 @@ def harbor(w):
     """A working quay on each side, with an uninterrupted central channel."""
     stone = w.batch("Quay ashlar", rough=0.85, bevel=0.014)
     wood = w.batch("Salt worn landing", rough=0.76)
-    cargo = w.batch("Amphorae in transit", rough=0.73)
+    cargo = w.batch("Amphorae in transit", rough=0.73, smooth=True)
     cord = w.batch("Lashings and water jars", rough=0.86, detail=True)
     sand = Random(175)
     pale = ["#dec499", "#cfb58d", "#dcc196", "#e2c59a", "#c4a77f"]
@@ -253,8 +339,9 @@ def harbor(w):
                 p = Vector((sign * x, 0.282, z + (k - (n - 1) / 2) * 0.52))
                 color = sand.choice(["#be6038", "#aa4c2f", "#e19a59", "#cb7040"])
                 cargo.lathe(p, [(0.053, 0), (0.155, 0.175), (0.235, 0.485), (0.214, 0.598),
-                                (0.076, 0.676), (0.077, 0.852), (0.105, 0.867), (0.104, 0.91)], color, 12)
-                cargo.band(p + UP * 0.509, 0.238, 0.014, 0.07, "#603226", 12)
+                                (0.076, 0.676), (0.077, 0.852), (0.105, 0.867), (0.104, 0.91),
+                                (0.063, 0.913), (0.055,0.79)], color, 22)
+                cargo.band(p + UP * 0.509, 0.238, 0.014, 0.07, "#603226", 22)
                 cord.lathe(p, [(0.071, 0.906), (0.065, 0.954)], "#614439", 8)
                 for d in (-1, 1):
                     cargo.tube([p + Vector((0.176*d, 0.597, 0)), p + Vector((0.224*d, 0.772, 0)),
@@ -283,8 +370,8 @@ def harbor(w):
 
 def date_palms(w):
     """The midribs carry folded, tapered leaflets, in alternating spirals."""
-    trunk = w.batch("Fibrous palm bark", rough=0.94)
-    crown = w.batch("Quayside fronds", rough=0.83)
+    trunk = w.batch("Fibrous palm bark", rough=0.94, smooth=True)
+    crown = w.batch("Quayside fronds", rough=0.83, smooth=True)
     rand = Random(9)
     for x, z, h, lean in [(-10.3, -15.9, 5.55, 0.83), (-12.6, -18.3, 4.06, -0.43),
                           (11.1, -18.3, 5.1, -0.66), (13.6, -19.6, 6.23, 0.18)]:
@@ -293,30 +380,63 @@ def date_palms(w):
         trunk.lathe(base, [(0.72, 0.351), (0.718, 0.362)], "#715338", 18)
         def stem(t):
             return base + Vector((lean * t * (2 - t), h * t, 0.23 * t * t))
-        for i in range(23):
-            t = i / 23
-            axis = stem(t + 1/23) - stem(t)
-            r = 0.22 - 0.071 * sin(t * pi)
-            trunk.lathe(stem(t), [(r, -0.02), (r + 0.03, axis.length * 0.78), (r, axis.length)],
-                        rand.choice(["#906442", "#684731", "#7c5938", "#9c7150"]), 9, axis)
-        for j in range(17):
-            a, t = 2.4 * j + x, j / 17
+        # Interlocked leaf scars spiral up a leaning shaft. The darker
+        # rings sit beneath them, never as a stack of flat horizontal bands.
+        rng = Random(805 + int(x * 7))
+        def girth(t):
+            return .203 - .066*sin(t*pi) + .1*max(0,1-6*t)**3
+        rings, colors = [], []
+        for i in range(29):
+            t = i/28
+            rings.append([stem(t) + radial(tau*j/14)*girth(t) for j in range(14)])
+            colors.extend([tint("#66462d",rng.uniform(.7,1.16)) for _ in range(14)])
+        trunk.loft(rings,colors)
+        for i in range(1,27):
+            t = i/27
+            p = stem(t)
+            for j in range(8):
+                d = radial(tau*(j+.5*i)/8)
+                cross = d.cross(UP)
+                q = p + d*(girth(t)+.004)
+                edge = cross*(.418*girth(t))
+                rise = UP*(h/27)
+                mid = q + d*rng.uniform(.031,.053) + rise*.19
+                c = rng.choice(("#9e734b","#976742","#855838","#9f724b","#a57c4e"))
+                trunk.add([q-rise*.79-d*.016, q+edge-d*.011, q+rise*.69-d*.018, q-edge-d*.011,mid],
+                          [(0,1,4),(1,2,4),(2,3,4),(3,0,4)],
+                          [tint(c,v) for v in (.48,.8,1.16,.72,1.08)])
+        # Young basal shoots and three fruit clusters beneath the crown.
+        for i in range(52):
+            out = radial(i*2.4)
+            p = base + out*rng.uniform(.308,.66) + UP*.35
+            leaf(crown,p,out*.15+UP*rng.uniform(.113,.377),out.cross(UP),.043,
+                 rng.choice(("#778d4e","#62773a","#658645","#53713a")),-.38)
+        for m in range(3):
+            d = radial(tau*m/3+x)
+            bend = stem(1)+d*.35+UP*.11
+            tip = stem(1)+d*.492-UP*.566
+            trunk.tube([stem(1),bend,tip],.024,"#995e23",d.cross(UP),6)
+            for k in range(30):
+                a = k/30
+                p = tip+UP*(.531*a)+radial(2.4*k)*(.049+.094*sin(pi*a))
+                trunk.lathe(p,[(.018,-.077),(.063,-.013),(.034,.066)],
+                            rng.choice(("#bf6620","#a05523","#db8b28","#87461c")),5)
+        for j in range(23):
+            a, t = 2.4 * j + x, j / 23
             d = Vector((cos(a), 0, sin(a)))
             across = d.cross(UP)
             length = (2.6 - t**3 * 1.47) * rand.uniform(0.82, 1.13)
-            rise = (0.77 + t * 1.65) * length**0.4
+            rise = (0.71 + t * 1.86) * length**0.4
             def spine(u):
                 return stem(1) + d * (length * u) + UP * (rise * u - (2.22 - t * 0.75) * u**2)
             crown.tube([spine(i / 7) for i in range(8)], 0.024, "#95823f", across, sides=4)
             colors = (["#938144", "#807034", "#71632d"] if j < 3 else
                       ["#648139", "#4a672d", "#526d2d", "#818c36", "#758d3c"])
             for sign in (-1, 1):
-                for k in range(14):
-                    u = 0.06 + k * 0.063 + 0.009 * sign
-                    size = (0.148 + 0.335 * sin(pi * u)) * rand.uniform(0.86, 1.15)
+                for k in range(19):
+                    u = 0.065 + k * 0.046 + 0.007 * sign
+                    size = (0.092 + 0.411 * sin(pi * u)) * rand.uniform(0.86, 1.15)
                     tip = spine(u + 0.11) + (across * sign - UP * rand.uniform(0.54, 1.06)) * size
-                    ridge = (spine(u) + tip) / 2 + UP * 0.07
-                    # A closed wedge reads correctly from the water and from the loggia.
-                    crown.add([spine(u), spine(u + 0.073), tip, ridge, ridge - UP * 0.018],
-                              [(0, 1, 3), (1, 2, 3), (2, 0, 3), (1, 0, 4), (2, 1, 4), (0, 2, 4)],
-                              rand.choice(colors))
+                    root = spine(u)
+                    tip = tip + d*rand.uniform(-.07,.11)
+                    leaf(crown,root,tip-root,d,.042,rand.choice(colors),-.19)

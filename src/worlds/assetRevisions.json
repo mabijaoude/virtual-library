@@ -1,25 +1,25 @@
 {
   "startup": "20260819-webp-startup",
   "assets": {
-    "heritage": "20261227-fireside",
-    "gothic": "20261227-starter-sightline-scriptorium",
-    "modern": "20261227-kinetic-garden",
-    "renaissance": "20261227-vine-terrace",
-    "deco": "20261227-opal-salon",
-    "foundry": "20261227-rolling-mill",
-    "lunar": "20261227-survey-traverse",
-    "arkship": "20261227-aisle-lighting-tender-pass",
-    "alexandria": "20261227-working-quays"
+    "heritage": "20261227-fireside-marquetry",
+    "gothic": "20261227-starter-sightline-scriptorium-vellum",
+    "modern": "20261227-kinetic-garden-canopy",
+    "renaissance": "20261227-vine-terrace-lavender",
+    "deco": "20261227-opal-salon-opaline",
+    "foundry": "20261227-rolling-mill-brass",
+    "lunar": "20261227-survey-traverse-instruments",
+    "arkship": "20261227-aisle-lighting-tender-pass-meridian",
+    "alexandria": "20261227-working-quays-date-palms"
   },
   "previews": {
-    "heritage": "20261227-fireside",
-    "gothic": "20261227-starter-sightline-scriptorium",
-    "modern": "20261227-kinetic-garden",
-    "renaissance": "20261227-vine-terrace",
-    "deco": "20261227-opal-salon",
-    "foundry": "20261227-rolling-mill",
-    "lunar": "20261227-survey-traverse",
-    "arkship": "20261227-aisle-lighting-tender-pass",
-    "alexandria": "20261227-working-quays"
+    "heritage": "20261227-fireside-marquetry",
+    "gothic": "20261227-starter-sightline-scriptorium-vellum",
+    "modern": "20261227-kinetic-garden-canopy",
+    "renaissance": "20261227-vine-terrace-lavender",
+    "deco": "20261227-opal-salon-opaline",
+    "foundry": "20261227-rolling-mill-brass",
+    "lunar": "20261227-survey-traverse-instruments",
+    "arkship": "20261227-aisle-lighting-tender-pass-meridian",
+    "alexandria": "20261227-working-quays-date-palms"
   }
 }

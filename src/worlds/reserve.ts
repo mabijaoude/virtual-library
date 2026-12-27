@@ -20,6 +20,9 @@ export type CasePart = {
   rotation: Vector3Tuple;
   scale: Vector3Tuple;
   color: string;
+  // Positive values select a location slip. Negative values select drawer
+  // stock, edging or metal without splitting the instanced batch.
+  detail: number;
 };
 
 export function reserveFittings(world: WorldDefinition, shelves: Shelf[]) {
@@ -37,9 +40,9 @@ export function reserveFittings(world: WorldDefinition, shelves: Shelf[]) {
     const { position: [x, y, z], rotationY: yaw, width } = anchor;
     const cos = Math.cos(yaw), sin = Math.sin(yaw);
     const bottom = SHELF_BOARD_BASE_Y + (world.id === "gothic" ? 0.06 : 0.0525);
-    const add = (u: number, h: number, d: number, w: number, height: number, depth: number, color: string) =>
+    const add = (u: number, h: number, d: number, w: number, height: number, depth: number, color: string, detail = -1) =>
       parts.push({ position: [x + u*cos + d*sin, y + bottom + h, z - u*sin + d*cos],
-        scale: [w, height, depth], rotation: [0, yaw, 0], color });
+        scale: [w, height, depth], rotation: [0, yaw, 0], color, detail });
     if (!shelf.occupiedRows.includes(0)) {
       const count = Math.round(width / 0.83);
       const pitch = (width - 0.04) / count;
@@ -48,9 +51,18 @@ export function reserveFittings(world: WorldDefinition, shelves: Shelf[]) {
         for (const row of [0, 1]) {
           const h = 0.21 + row * 0.426;
           add(u, h, -0.016, pitch - 0.02, 0.411, 0.55, (row + col + bay) % 3 ? face : shade);
-          add(u, h, 0.267, 0.28, 0.157, 0.024, metal);
-          add(u, h + 0.018, 0.282, 0.206, 0.074, 0.01, label);
-          add(u, h - 0.056, 0.29, 0.222, 0.028, 0.055, shade);
+          // A real gap behind the pull, a shallow escutcheon and a card
+          // seated between two rails. Keep all parts inside the shelf lip.
+          const ref = 16 * bay + (1 - row) * count + col + 1;
+          add(u, h + .031, .264, .286, .123, .016, metal, -2);
+          add(u, h + .031, .273, .241, .093, .008, "#261e17", -3);
+          add(u, h + .031, .278, .225, .081, .005, label, ref);
+          for (const side of [-1, 1]) {
+            add(u+.128*side, h+.031, .274, .012, .017, .008, shade, -3);
+            add(u+.101*side, h-.076, .267, .052, .063, .021, metal, -2);
+            add(u+.101*side, h-.076, .289, .026, .029, .044, metal, -2);
+          }
+          add(u, h-.076, .307, .231, .027, .021, metal, -2);
         }
       }
     }
@@ -63,7 +75,9 @@ export function reserveFittings(world: WorldDefinition, shelves: Shelf[]) {
         const h = (i + bay) % 3 ? 0.62 : 0.47;
         add(u, base + h / 2, -0.04, pitch - 0.065, h, 0.51, i % 2 ? shade : face);
         add(u, base + h, -0.04, pitch - 0.03, 0.066, 0.55, i % 2 ? face : shade);
-        add(u, base + h * 0.56, 0.219, 0.24, 0.084, 0.018, label);
+        add(u, base + h * .56, .221, .268, .113, .016, metal, -2);
+        add(u, base + h * .56, .231, .233, .086, .008, label, 16 * bay + 13 + i);
+        add(u, base + h - .061, .217, pitch-.069, .013, .01, shade, -3);
       }
     }
   }

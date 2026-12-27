@@ -284,6 +284,10 @@ const WORLD_DEFINITIONS: readonly WorldDefinition[] = [
     bounds: { minX: -12.1, maxX: 12.1, minZ: -10.1, maxZ: 10.1 },
     obstacles: [
       { minX: -2.25, maxX: 2.25, minZ: 2.65, maxZ: 4.1 },
+      ...[-1, 1].flatMap(side => [-7.866, -1.658].map(z => ({
+        minX: side < 0 ? -12.1 : 11.425, maxX: side < 0 ? -11.425 : 12.1,
+        minZ: z - .26, maxZ: z + .26
+      }))),
       ...FOUNDRY_RELAY_OBSTACLES
     ],
     boundary: { placements: [{ position: [0, 0, 10.42], rotationY: Math.PI }], span: 24.0, width: 4.4, height: 4.5, depth: 8.2, style: "industrial", barrierKind: "doors" },

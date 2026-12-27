@@ -3,7 +3,8 @@
 from math import cos, pi, sin, sqrt, tau
 from random import Random
 
-from atelier import FRONT, RIGHT, UP, Vector
+from atelier import FRONT, RIGHT, UP, Vector, linear
+from rooms.botany import leaf, radial, tint
 
 POTS = ((-6.2, -5.7), (6.2, 5.7))
 OAK = ("#ba8150", "#d6a36c", "#e1b57e", "#e6bf90", "#d09964", "#e8c595")
@@ -17,7 +18,7 @@ BRASS = "#d4b272"
 BLUE = "#1969a6"
 CLOUD = "#86b4bd"
 INDIGO = "#21506b"
-FOREST = ("#546b35", "#456340", "#38664b", "#597a45", "#789648", "#90a94d", "#a5b55c")
+FOREST = ("#25604c", "#377345", "#205643", "#488645", "#7e9d45")
 
 
 def furnish(w):
@@ -29,12 +30,13 @@ def furnish(w):
     enamel = w.batch("Wayfinding enamel", 0.14, 0.32)
     fine = w.batch("Museum metalwork", 0.38, 0.32, detail=True)
     detail = w.batch("Study objects", 0.04, 0.61, detail=True)
-    flora = w.batch("Split leaves", 0.006, 0.68)
+    flora = w.batch("Split leaves", 0.006, 0.68, smooth=True)
+    pot = w.batch("Salt glazed stoneware", .018, .476, smooth=True)
     ceiling(fins, ash, brass, plaster, led, fine)
     desk(ash, brass, plaster, led, enamel, fine, detail)
     gallery(fins, ash, brass, plaster, led, enamel, fine, detail)
     for x, z in POTS:
-        plant(x, z, flora, plaster, brass, detail)
+        plant(x, z, flora, pot, brass, detail)
     landscape(w, plaster, brass)
     wind_garden(w)
 
@@ -265,54 +267,104 @@ def stalk(x, z, i):
     ]
 
 
-def plant(x, z, flora, plaster, brass, detail):
+def paddle(batch, base, out, run, rise, width, arc, phase, pigment, rows=22):
+    """Bend the blade along its midrib and curl the two sides independently."""
+    across = out.cross(UP).normalized()
+    vertices, faces, colors = [], [], []
+
+    def rib(t):
+        return (base + out * (run * t) + UP * (t * rise + arc * sin(t * pi))
+                + across * (.074 * run * sin(phase + 4*t) * t))
+
+    # A characteristic pale line follows the rachis. Keep the notches out at
+    # the perimeter so the blade remains a single continuous sheet.
+    for j in range(rows+1):
+        t = j / rows
+        root = rib(t)
+        along = (rib(t+.01) - rib(t-.01)).normalized()
+        normal = across.cross(along)
+        if normal.y < 0:
+            normal = -normal
+        twist = .41 * sin(t * 3.2 + phase)
+        fan = across * cos(twist) + normal * sin(twist)
+        span = width * (.023 + sin(t*pi)**.62 * (.87 + .22*t))
+        for k, fraction in enumerate((-.99, -.54, -.046, 0, .046, .54, .99)):
+            u = abs(fraction)
+            offset = span * u
+            # Wind tears start at the sides of older leaves, at unequal heights.
+            tear = rows > 15 and u > .96 and (
+                (fraction < 0 and j in (5 + int(phase), 15)) or (fraction > 0 and j == 11 + int(phase))
+            )
+            if tear:
+                offset *= .37
+            wave = .09 * sin(phase + 29*t + fraction) + .028 * sin(phase + j*3.2)
+            drop = span * ((.28 - wave) * u**1.38 + .032 * sin(j*2.4) * u)
+            v = root + fan * (offset if fraction>0 else -offset) + along * (.31 * offset * sin(pi*t))
+            v -= normal * drop
+            vertices.append(v)
+            illumination = (.76, .98, .63, 1., .65, 1.07, .89)[k]
+            illumination *= (.71 + .34 * t) * (1 + .117 * sin(phase + 18*t))
+            colors.append(tint("#b9ce72" if k==3 else pigment, illumination))
+            if k and j:
+                n = len(vertices)-1
+                faces.append((n-8,n-7,n,n-1))
+    batch.add(vertices, faces, colors)
+
+
+def bird_of_paradise(batch, base, out, h):
+    """Boat-shaped spathe cradling the upright orange sepals and blue tongue."""
+    across = out.cross(UP)
+    tip = base + out * .36 + UP * h
+    batch.tube([base, base + UP * h*.52 + out * .076, tip], .011, "#718941", across, 6)
+    # Width and height of the bract vary along the horizontal spine.
+    sections = []
+    for x, y, w, height in [(-.068,.047,.006,.003), (-.015,.031,.022,.052),
+                              (.098,.042,.035,.067), (.203,.072,.022,.035), (.349,.096,.001,.003)]:
+        p = tip + out*x + UP*y
+        sections.append([p - across*w, p - UP*height, p + across*w, p + UP*.002])
+    batch.loft(sections, [tint(c,l) for c in ("#862d24","#943328","#795133","#7f9739","#b54023")
+                          for l in (.79, .83, 1.18, 1.31)])
+    for j, (start, run, rise) in enumerate(((.02,-.078,.194),(.063,-.026,.281),(.091,.033,.224),
+                                             (.13,.108,.192),(.128,.027,.111),(.118,.113,.086))):
+        p = tip + UP * .03 + out * start + across * (.01 * (-1)**j)
+        q = p + out*run + UP * rise
+        m = p.lerp(q,.55) - out*.027
+        wing = across * .012 + out*.026
+        batch.add([p, m-wing, m+across*.016, m+wing, q],
+                  [(0,1,2), (0,2,3), (1,4,2), (2,4,3)],
+                  [linear(c) for c in (("#cc3820","#f66112","#ff9f18","#f78122","#ffd547")
+                                       if j<4 else ("#252360","#483ac4","#4738fa","#4839a4","#8992ff"))])
+
+
+def plant(x, z, flora, pot, brass, detail):
     c = Vector((x, 0, z))
-    plaster.lathe(
-        c,
-        [(0.491, 0.002), (0.5, 0.124), (0.542, 0.708), (0.536, 0.793), (0.466, 0.793), (0.466, 0.746)],
-        WHITE,
-        36,
-    )
-    brass.band(c + UP * 0.147, 0.497, 0.026, 0.042, BRONZE, 36)
-    flora.lathe(c, [(0.48, 0.721), (0.477, 0.754)], "#604634", 32)
+    pot.lathe(c, [(.485,.005), (.493,.017), (.496,.112), (.492,.117), (.492,.166),
+                  (.498,.174), (.511,.28), (.533,.61), (.54,.745), (.537,.782),
+                  (.528,.797), (.497,.802), (.478,.798), (.462,.785), (.462,.73)], WHITE, 52)
+    brass.band(c + UP * .147, .498, .018, .036, BRONZE, 48)
+    brass.band(c + UP * .122, .498, .018, .006, METAL, 48)
+    flora.lathe(c, [(.47,.721), (.465,.751), (.25,.775)], "#413426", 38)
     rng = Random(int(x * 100) + 7)
     for i in range(7):
         _, mid, top = stalk(x, z, i)
         a = i * tau / 7 + x
-        out = Vector((cos(a), 0, sin(a)))
-        across = Vector((-sin(a), 0, cos(a)))
-        rise = rng.uniform(0.293, 0.774)
-        radius = rng.uniform(0.327, 0.539)
-
-        # A folded leaf with a raised midrib and irregular splits down both
-        # sides. Orient the upper and lower faces for close inspection.
-        def point(u, *, top=top, out=out, radius=radius, rise=rise):
-            return top + out * (radius * u) + UP * (rise * u + 0.189 * sin(pi * u))
-
-        for s in (-1, 1):
-            for j in range(6):
-                u, v = j / 6, (j + 1) / 6
-                a0 = 0.172 * sin(pi * u) ** 0.62 + 0.012
-                b0 = 0.172 * sin(pi * v) ** 0.62 + 0.012
-                edge = point(u) + across * s * a0 + out * a0 * 0.49 - UP * a0 * 0.32
-                end = point(v) + across * s * b0 + out * b0 * 0.39 - UP * b0 * 0.41
-                flora.prism([point(u), edge, end, point(v)], UP * 0.004, FOREST[1 + i % 4 + (s > 0)])
-        detail.tube([point(j / 10) + UP * 0.007 for j in range(11)], 0.007, "#acc46c", across, 6)
-        for j in range(3):
-            b = mid.lerp(top, j * 0.198)
-            c1 = b + out * 0.36 + UP * 0.129
-            m = b.lerp(c1, 0.563) + UP * 0.081
-            flora.prism([b, m + across * 0.084, c1, m - across * 0.084], UP * 0.007, FOREST[1 + (i + j) % 5])
-    for j in range(42):
-        a = tau * rng.random()
-        r = rng.uniform(0.177, 0.421)
-        size = rng.uniform(0.024, 0.052)
-        detail.lathe(
-            c + Vector((r * sin(a), 0.751, r * cos(a))),
-            [(size, 0), (size * 0.577, size * 0.689)],
-            rng.choice((LIME, ASH, "#7c7463")),
-            6,
-        )
+        out = radial(a)
+        rise = rng.uniform(.421,.783)
+        run = rng.uniform(.36,.53)
+        paddle(flora, top, out, run, rise, rng.uniform(.14,.222), .2, i*.71, FOREST[1 + i % 4])
+        paddle(flora, mid, radial(a-.27), .599, rng.uniform(.064,.46), .139, .206, i*.88, FOREST[i%4], 15)
+        paddle(flora, mid.lerp(top, .38), radial(a+.33), .427, .439, .087, .106, i*.52, "#4e7c39", 12)
+    # The two orange flowers emerge at different heights in the fan of leaves.
+    bird_of_paradise(flora, c+UP*.75, radial(x-.64), 1.29)
+    bird_of_paradise(flora, c+UP*.75, radial(x+2.01), .98)
+    for j in range(132):
+        a = j*2.4
+        r = rng.uniform(.091,.442)
+        size = rng.uniform(.008, .039)
+        p = c + radial(a)*r + UP*(.774 - max(0.,r-.24)*.112)
+        batch = detail if j>=78 else flora
+        batch.lathe(p, [(size,-.006), (size*.87,size*.38), (size*.44,size*.67)],
+                    rng.choice(("#847869","#b7b39e","#726450","#53422f","#a9947a")), 6)
 
 
 def landscape(w, plaster, brass):
@@ -322,38 +374,58 @@ def landscape(w, plaster, brass):
     leaves = w.batch("Courtyard crowns", 0.008, 0.83, smooth=True)
     detail = w.batch("Outer shoots", 0.008, 0.82, detail=True, smooth=True)
     edge = w.batch("Lily borders", 0.021, 0.69, smooth=True)
-    colors = ("#4a6439", "#577343", "#547944", "#688341", "#7e9647", "#a2ab4e", "#b5bd61")
+    colors = ("#30502e", "#436934", "#5a7536", "#638336", "#7b9740", "#a5b946", "#c5bc5a")
 
     def branch(a, b, radius, end):
-        wood.lathe(a, [(radius, 0), (end, (b - a).length)], "#776047", 7, b - a)
+        # The branch collar flares around its parent. Axial end rings
+        # prevent the bevels at a fork catching the sun like a cut dowel.
+        axis = (b-a).normalized()
+        u = axis.orthogonal().normalized()
+        v = axis.cross(u)
+        rings, paint = [], []
+        for distance, width in ((-.27*radius,radius*1.11),(.59*radius,radius),
+                                ((b-a).length + end*.38,end)):
+            section = []
+            for i in range(9):
+                angle = tau*i/9
+                p = u*cos(angle) + v*sin(angle)
+                section.append(a + axis*distance + p*width*(1 + .092*sin(5*angle)))
+                paint.append(tint("#796247", .85 + .23*cos(angle*4) + .14*sin(3*angle)))
+            rings.append(section)
+        wood.loft(rings, paint)
 
     def spray(batch, origin, rng, n, size, compact=0):
+        # Slender lanceolate foliage and short leaflets catch the light at
+        # different angles. Keep open pockets at the branch junctions.
+        phase = rng.uniform(0,tau)
         for j in range(n):
-            a = rng.random() * tau
-            rise = rng.uniform(-0.62, 0.82)
-            out = Vector((cos(a), rise, sin(a))).normalized()
-            cross = Vector((-sin(a), 0, cos(a)))
-            length = size * rng.uniform(0.48, 1.15)
-            b = origin + out * (0.556 * length) + UP * (length * 0.093)
-            tip = origin + out * length
-            left = b + cross * length * 0.354
-            right = b - cross * length * 0.327
-            c = b + UP * (length * 0.179)
-            base = b - UP * (length * 0.151)
-            color = colors[int(max(0, min(6, 3 + rise * 2 + rng.uniform(-2, 2))))]
+            a = phase + j*2.39996 + rng.uniform(-.35,.35)
+            rise = rng.uniform(-.85,.77)
+            direction = (radial(a) + UP*rise).normalized()
+            cross = radial(a + pi/2)
+            length = size * rng.uniform(.46, 1.06)
+            color = colors[int(max(0, min(6, 2.9 + rise * 1.85 + rng.uniform(-1.77, 2.02))))]
             target = batch if j < compact else detail
-            target.add(
-                [origin, left, tip, right, c, base],
-                [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)],
-                color,
-            )
-
+            leaf(target, origin, direction*length, cross, length*rng.uniform(.144,.253),
+                 color, rng.uniform(-.31,.104))
+            if j%3 != 1:
+                side = -1 if j%2 else 1
+                offset = direction*length*.27
+                small = (direction + cross*side*.83 - UP*.16).normalized()
+                leaf(target, origin + offset, small*length*.56, small.cross(UP).normalized(),
+                     length*.135, color, -.23)
     for i, (x, z, h) in enumerate(
         [(-8.8, -15.2, 4.85), (8.8, -15.2, 4.63), (-8.8, -22.1, 4.18), (8.8, -22.1, 5.51)]
     ):
         rng = Random(1934 + i)
         origin = Vector((x, 0.883, z))
-        wood.box(origin, (4.267, 0.17, 2.882), "#574e36")
+        wood.box(origin, (4.267, .17, 2.882), "#453a29")
+        # A rebated coping contains the soil over the concrete plinth.
+        for s in (-1, 1):
+            plaster.box((x, .955, z+s*1.486), (4.528,.095,.152), LIME)
+            plaster.box((x+s*2.18,.955,z), (.168,.095,2.826), LIME)
+            brass.box((x,.918,z+s*1.55), (4.51,.026,.025), METAL)
+            brass.box((x+s*2.25,.918,z), (.024,.026,3.11), METAL)
         trunk = [
             origin,
             origin + UP * h * 0.241 + RIGHT * 0.083,
@@ -361,8 +433,20 @@ def landscape(w, plaster, brass):
             origin + UP * h * 0.609 + RIGHT * 0.185,
             origin + UP * h * 0.952,
         ]
+        # Sweep one trunk through the branch origins. A common perimeter
+        # at each joint keeps the crown connected, even on the lower tier.
+        rings, pigment = [], []
         for j in range(4):
-            branch(trunk[j], trunk[j + 1], 0.174 - j * 0.036, 0.134 - j * 0.036)
+            for f in (0., .22, .48, .76, 1.) if j == 3 else (0., .22, .48, .76):
+                radius = .167 - (j+f)*.035 + .102*max(0.,1.-(j+f)*2)**2
+                center = trunk[j].lerp(trunk[j+1], f)
+                ring = []
+                for n in range(18):
+                    a = tau*n/18 + .11*(j+f)
+                    ring.append(center + radial(a)*radius*(1+.08*cos(7*a)))
+                    pigment.append(tint("#775d42", .91+.19*sin(a*6.13)+.13*cos(2*a)))
+                rings.append(ring)
+        wood.loft(rings, pigment)
         for j in range(13):
             t = j / 12
             a = j * 2.39996 + i
@@ -374,6 +458,7 @@ def landscape(w, plaster, brass):
             tip = q + out * rng.uniform(0.512, 0.859) + UP * rng.uniform(0.357, 0.692)
             branch(p, q, 0.078, 0.057)
             branch(q, tip, 0.057, 0.024)
+            spray(leaves, tip, rng, 12, .377, 8)
             for m in range(6):
                 start = q.lerp(tip, m / 7)
                 end = (
@@ -383,19 +468,43 @@ def landscape(w, plaster, brass):
                     + UP * rng.uniform(0.191, 0.725)
                 )
                 branch(start, end, 0.029, 0.012)
-                spray(leaves, end, rng, 13, 0.496, 10)
-                spray(leaves, start.lerp(end, 0.486), rng, 6, 0.321, 3)
-                spray(detail, end + across * 0.102, rng, 12, 0.351)
-                spray(detail, start.lerp(end, 0.722), rng, 8, 0.225)
-        for j in range(40):
-            a = j * tau / 40
-            p = origin + Vector((1.83 * cos(a), 0.068, 1.205 * sin(a)))
-            for k in range(4):
-                v = Vector((cos(a + k * 1.31), 0, sin(a + k * 1.31)))
-                t = p + UP * rng.uniform(0.175, 0.615) + v * 0.211
-                m = p.lerp(t, 0.622) + UP * 0.061
-                side = v.cross(UP) * 0.052
-                edge.prism([p, m + side, t, m - side], v * 0.012, FOREST[(k + j) % 5])
+                spray(leaves, end, rng, 16, .469, 13)
+                spray(leaves, start.lerp(end, .486), rng, 7, .327, 5)
+                spray(detail, end + across * .043, rng, 9, .31)
+                spray(detail, start.lerp(end, .722), rng, 7, .23)
+        # Uneven clumps of strappy leaves, with blue agapanthus above the
+        # front of the planter. The soil surface is 0.968 m above the floor.
+        for j in range(72):
+            a = j * 2.4 + rng.uniform(-.15,.15)
+            r = rng.uniform(.48,1.02)
+            if j<34:
+                r = rng.uniform(.84,1.05)
+            p = origin + Vector((1.92 * cos(a) * r, .079, 1.19 * sin(a) * r))
+            for k in range(9):
+                angle = a + k*2.4
+                direction = radial(angle)
+                cross = direction.cross(UP)
+                reach = rng.uniform(.114,.394)
+                rise = rng.uniform(.147,.497) * (1.42 - reach)
+                width = rng.uniform(.015, .036)
+                step = UP * rise + direction * reach
+                mid = p + .22*step + UP * .145
+                curl = p + .625*step + UP * .161
+                end = p + step
+                blade = rng.choice(("#637342","#3b673a","#729340","#53783d","#87a859","#507543"))
+                edge.add([p + width*cross*.45, p - width*cross*.45, mid+width*cross, mid-width*cross,
+                          curl+.68*width*cross, curl-.68*width*cross, end],
+                         [(0,2,3,1),(2,4,5,3),(4,6,5)], [tint(blade, l) for l in (.29,.35,.78,.82,1.33,1.07,.95)])
+            if j < 18 and j%3!=1:
+                head = p + UP * rng.uniform(.51,.82) + radial(a) * .14
+                edge.beam(p,head,.01,.012,"#79935c")
+                for k in range(14):
+                    sprig = radial(2.4*k)
+                    v = (sprig + UP * (k/5 - .16)).normalized() * rng.uniform(.063,.124)
+                    color = rng.choice(("#7d83cb", "#a0a4e4", "#d6e5f4", "#6066bd"))
+                    leaf(edge, head, v, sprig.cross(UP), .029, color, -.061)
+                    leaf(detail, head + .21 * v, .89 * v, sprig.cross(UP).cross(v).normalized(),
+                         .026, "#acb8f7", -.16)
     # Pool end caps and precast path joints. The animated water and the
     # edging use the same dimensions in ModernExterior.tsx.
     for z in (-11.896, -25.509):
@@ -411,7 +520,7 @@ def wind_garden(w):
     """Laminated, folded leaves turn on a stainless sleeve at the west pool walk."""
     support = w.batch("Sculpture court", .06, .73, bevel=.019)
     metal = w.batch("Rotor bearings", .61, .29)
-    vanes = w.batch("Cobalt folios", .3, .28)
+    vanes = w.batch("Cobalt folios", .45, .29, smooth=True)
     fittings = w.batch("Gallery fittings", .32, .42, detail=True)
     center = Vector((-4.73, 0, -15.2))
     support.box(center + UP * .071, (1.63,.198,1.63), "#737571")
@@ -429,7 +538,7 @@ def wind_garden(w):
     # return, silver leading edge and light inner facet stay part of the rotor.
     for sign in (-1,1):
         def foil(i,u,v,sign=sign):
-            t = i / 32
+            t = i / 48
             bow = sin(pi * t)
             a = -1.07 + t * 2.28
             radial = Vector((cos(a),0,sin(a))) * sign
@@ -441,7 +550,7 @@ def wind_garden(w):
         for left, right, color in [(-1,-.91, "#d0e2df"), (-.91,-.33, "#14508d"),
                                     (-.33,.26, BLUE), (.26,.94, "#298ebd"), (.94,1,"#71c1d6")]:
             rings = [[foil(i,u,v) for u,v in ((left,-.042),(left,.042),(right,.042),(right,-.042))]
-                     for i in range(33)]
+                     for i in range(49)]
             vanes.loft(rings,color)
     metal.lathe(center, [(.113,3.047),(.087,3.103),(.039,3.132)], BRASS, 24)
     # Carry the entire glazed pavilion, including the part beyond the east

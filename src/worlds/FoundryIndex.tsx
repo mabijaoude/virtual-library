@@ -1,3 +1,4 @@
+import { surface } from "./surfaceFinish";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
@@ -6,6 +7,26 @@ import { WHEEL, PINION, SPACING, pinionPhase, toothOutline } from "./foundryDriv
 
 const tau = Math.PI * 2;
 const finish = { metalness: 0.39, roughness: 0.37 };
+
+// Cutting marks turn with the wheel, including while slowing to rest.
+const turning = surface(`
+  float r = length(pt.xy);
+  float a = atan(pt.y,pt.x);
+  float scuff = rawGrain(pt.xy*144.);
+  float oil = grain(pt.xy*8.1) + .19*sin(5.*a) + .21*scuff;
+  float polish = sin(r*238.)*(1.-smoothstep(.005,.02,fwidth(r)));
+  float lip = smoothstep(1.263,1.343,r);
+  diffuseColor.rgb *= (.9 + .2*scuff + .11*polish + .28*lip);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.096,.079,.042),.77*smoothstep(.159,.665,oil));
+  surfaceRelief = .000776*scuff;
+`,undefined,"mesh");
+
+const beacon = surface(`
+  float r = length(pt.xz);
+  float ripple = cos(r*174.)*(1.-smoothstep(.006,.025,fwidth(r)));
+  float bright = 1.-smoothstep(.07,.22,r);
+  diffuseColor.rgb *= .25+.49*bright+.086*ripple;
+`,undefined,"mesh");
 
 function Wheel({ teeth }: { teeth: number }) {
   const big = teeth === WHEEL;
@@ -22,7 +43,7 @@ function Wheel({ teeth }: { teeth: number }) {
   return <group>
     <mesh castShadow position-z={-depth/2}>
       <extrudeGeometry args={[outline, { depth, bevelEnabled: false, curveSegments: big ? 48 : 16 }]} />
-      <meshStandardMaterial color={big ? "#e69649" : "#dbb183"} {...finish} />
+      <meshStandardMaterial color={big ? "#e69649" : "#dbb183"} onBeforeCompile={turning} customProgramCacheKey={() => "turning"} metalness={.54} roughness={.318} />
     </mesh>
     <InstancedBoxes color={big ? "#829da0" : "#a06637"} {...finish}
       transforms={Array.from({ length: arms }, (_, i) => {
@@ -46,6 +67,10 @@ function Wheel({ teeth }: { teeth: number }) {
         <meshStandardMaterial color="#17404e" {...finish} />
       </mesh>
       {[-1,1].map(side => <group key={side}>
+        <mesh position-z={side * .104}>
+          <torusGeometry args={[1.161,.011,8,96]} />
+          <meshStandardMaterial color="#e6b064" metalness={.69} roughness={.25} />
+        </mesh>
         <mesh position-z={side * 0.066}>
           <torusGeometry args={[0.98,0.022,8,64]} />
           <meshBasicMaterial color="#39e7ef" toneMapped={false} />
@@ -88,8 +113,18 @@ export function FoundryIndex({ reducedMotion }: { reducedMotion: boolean }) {
     </mesh>)}
     <mesh rotation-x={Math.PI/2} position-z={0.019}>
       <cylinderGeometry args={[0.23,0.23,0.477,32]} />
-      <meshStandardMaterial ref={core} color="#affef4" emissive="#18fce6" emissiveIntensity={0.93} toneMapped={false} />
+      <meshStandardMaterial ref={core} color="#affef4" onBeforeCompile={beacon} customProgramCacheKey={() => "beacon"} emissive="#18fce6" emissiveIntensity={0.93} toneMapped={false} />
     </mesh>
+    {[-1,1].map(sign => <group key={sign} position-z={.019+sign*.239}>
+      <mesh>
+        <ringGeometry args={[.127,.192,48]} />
+        <meshStandardMaterial color="#1d4551" metalness={.68} roughness={.32} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh>
+        <torusGeometry args={[.169,.006,8,48]} />
+        <meshStandardMaterial color="#f9ca7d" metalness={.61} roughness={.29} />
+      </mesh>
+    </group>)}
     <pointLight color="#2bede0" intensity={2.75} position-z={0.538} distance={4.3} decay={2} />
   </group>;
 }

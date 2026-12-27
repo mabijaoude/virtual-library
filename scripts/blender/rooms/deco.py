@@ -32,7 +32,7 @@ def furnish(w):
     crown(rails, wood, milk, accent, enamel, fine)
     piers(wood, rails, milk, accent, fine)
     dial(rails, wood, milk, enamel, fine)
-    furnishings(rails, wood, milk, enamel, accent, fine)
+    furnishings(w)
     compass(inlay)
     station_clock(w)
 
@@ -204,57 +204,108 @@ def dial(rails, wood, milk, enamel, fine):
             fine.box(f * 0.833 + UP * 0.608, (0.026, 0.095, 0.028), CHAMPAGNE, (0, a + j * PITCH / 9, 0))
 
 
-def furnishings(rails, wood, milk, enamel, accent, fine):
-    # Mushroom lamps fit the 48 cm tabletops. Keep an open reading surface
-    # on their inward side and silhouette the shades against the walnut.
+def furnishings(w):
+    gold = w.batch("Brushed gilt", .647, .319, smooth=True)
+    dark = w.batch("Piano lacquer", .18, .255, smooth=True)
+    milk = w.batch("Opaline shades", .027, .274, glow=("#ffda97",.779), smooth=True)
+    glaze = w.batch("Ivory bone china", .031, .232, smooth=True)
+    coffee = w.batch("Espresso", .061, .152, smooth=True)
     for sign in (-1, 1):
         table = Vector((sign * 3.85, 0, -1.65))
-        rails.band(table + UP * 0.768, 0.476, 0.027, 0.039, GILT, 32)
-        c = table + RIGHT * (0.12 * sign) + UP * 0.83 - FRONT * 0.09
-        wood.lathe(c, [(0.174, 0), (0.174, 0.024), (0.143, 0.055), (0.064, 0.069)], INK, 24)
-        rails.lathe(
-            c,
-            [(0.124, 0.044), (0.075, 0.079), (0.035, 0.118), (0.031, 0.33), (0.119, 0.367), (0.108, 0.391)],
-            GILT,
-            24,
-        )
-        milk.lathe(
-            c,
-            [(0.274, 0.375), (0.28, 0.399), (0.251, 0.457), (0.207, 0.5), (0.132, 0.541), (0.035, 0.559)],
-            CREAM,
-            32,
-        )
-        for r, y in ((0.28, 0.38), (0.237, 0.477), (0.041, 0.558)):
-            rails.band(c + UP * y, r, 0.022, 0.02, GILT, 32)
-        for j in range(8):
-            out = radial(j * PITCH)
-            fine.rail(
-                [
-                    c + out * r + UP * y
-                    for r, y in ((0.278, 0.391), (0.25, 0.46), (0.209, 0.5), (0.132, 0.542), (0.027, 0.562))
-                ],
-                0.012,
-                0.012,
-                GILT,
-                out.cross(UP),
-            )
-        rails.lathe(c, [(0.033, 0.543), (0.027, 0.587), (0.012, 0.607)], GILT, 16)
-        # Porcelain coffee service.
-        cup = table + Vector((-0.202 * sign, 0.833, 0.143))
-        enamel.lathe(cup, [(0.086, 0), (0.132, 0.021), (0.127, 0.03), (0.081, 0.019)], IVORY, 24)
-        enamel.lathe(
-            cup, [(0.058, 0.017), (0.068, 0.033), (0.078, 0.125), (0.066, 0.125), (0.059, 0.059)], IVORY, 24
-        )
-        wood.lathe(cup, [(0.064, 0.089), (0.065, 0.112)], EBONY, 24)
-        rails.band(cup + UP * 0.121, 0.076, 0.007, 0.007, GILT, 24)
-        enamel.tube(
-            [
-                cup + Vector((sign * (0.067 + sin(j * pi / 10) * 0.051), 0.079 + cos(j * pi / 10) * 0.034, 0))
-                for j in range(11)
-            ],
-            0.009,
-            IVORY,
-        )
+        # A stepped, fluted plinth, matching the clock's gallery upstairs.
+        dark.lathe(table,[(.384,0),(.441,.012),(.447,.026),(.441,.043),(.399,.057),
+                         (.352,.061),(.31,.103),(.294,.114),(.241,.137),(.226,.147)],INK,48)
+        gold.lathe(table,[(.226,.119),(.244,.132),(.241,.155),(.206,.173),
+                         (.151,.19),(.138,.214),(.131,.239),(.119,.243),(.089,.277),
+                         (.086,.628),(.102,.657),(.171,.687),(.226,.699),(.232,.742)],GILT,48)
+        for j in range(16):
+            d = radial(tau*j/16)
+            dark.lathe(table+.087*d,[(.008,.276),(.011,.29),(.011,.629),(.006,.64)],INK,8)
+        for h,r,t in ((.028,.445,.017),(.085,.337,.021),(.196,.155,.014),(.256,.117,.017),
+                      (.65,.101,.028),(.688,.184,.018),(.734,.481,.018),(.789,.482,.007)):
+            gold.band(table+UP*h,r,.011,t,CHAMPAGNE,56)
+
+        # Ribbed opaline dome with a turned foot and a narrow brass hem.
+        c = table + RIGHT * (0.12 * sign) + UP * .83 - FRONT * .09
+        dark.lathe(c,[(.153,0),(.171,.007),(.178,.014),(.176,.027),(.142,.042),(.1,.048)],INK,48)
+        gold.lathe(c,[(.138,.038),(.141,.05),(.131,.058),(.101,.063),(.083,.071),
+                     (.057,.085),(.049,.094),(.044,.112),(.03,.124),(.026,.28),
+                     (.036,.296),(.038,.306),(.069,.336),(.107,.349),(.13,.383)],GILT,40)
+        for r,h in ((.177,.017),(.114,.059),(.048,.111),(.038,.302),(.105,.347)):
+            gold.band(c+UP*h,r,.005,.007,CHAMPAGNE,40)
+        profile = [(.246,.374),(.274,.38),(.277,.395),(.275,.412),
+                   (.266,.432),(.247,.462),(.22,.488),(.188,.511),(.151,.531),
+                   (.112,.546),(.073,.557),(.041,.561),(.008,.561)]
+        milk.lathe(c,profile,CREAM,64)
+        for r,y in ((.276,.381),(.232,.478),(.042,.559)):
+            gold.band(c+UP*y,r,.014,.013,GILT,64)
+        for j in range(12):
+            out = radial(j*tau/12)
+            gold.tube([c+out*(r+.001)+UP*y for r,y in profile[1:-1]],.0038,CHAMPAGNE,out.cross(UP),6)
+        gold.lathe(c,[(.036,.551),(.04,.565),(.034,.57),(.024,.577),(.019,.599),(.012,.606)],GILT,32)
+
+        # Real negative space through the handle and a hollow, double lip.
+        cup = table + Vector((-.202*sign,.83,.143))
+        glaze.lathe(cup,[(.05,0),(.063,.002),(.066,.006),(.093,.008),(.126,.02),
+                        (.136,.026),(.137,.03),(.134,.033),(.122,.029),(.089,.018),
+                        (.064,.015),(.044,.014)],IVORY,48)
+        glaze.lathe(cup,[(.042,.014),(.049,.016),(.052,.023),(.051,.029),
+                        (.059,.034),(.066,.043),(.072,.059),(.075,.093),
+                        (.078,.124),(.077,.13),(.073,.13),(.072,.126),
+                        (.069,.091),(.066,.061),(.057,.047),(.042,.041)],"#f3e8d0",48)
+        coffee.lathe(cup,[(.063,.101),(.071,.112),(.071,.116),(.064,.114),(.018,.114)],EBONY,44)
+        for r,h,t in ((.133,.032,.002),(.078,.124,.005),(.076,.104,.002),(.052,.024,.002)):
+            gold.band(cup+UP*h,r,.002,t,CHAMPAGNE,48)
+        for j in range(24):
+            n = radial(j*tau/24)
+            gold.tube([cup+n*r+UP*h for r,h in ((.075,.102),(.076,.109),(.077,.124))],
+                      .0011,GILT,n.cross(UP),6)
+        def loop(j):
+            a = pi*j/24
+            return cup + Vector((sign*(.070 + .005*cos(a) + .051*sin(a)**.85),.078 + .034*cos(a) + .007*sin(2*a),0))
+        glaze.tube([loop(j) for j in range(25)],.0087,IVORY,sides=12)
+        gold.tube([loop(j)+FRONT*.0082 for j in range(25)],.0013,GILT,sides=6)
+        lounge(gold,dark,sign)
+
+
+def lounge(gold,dark,sign):
+    # The padded seat and seven fabric channels use the room's shared
+    # upholstery normal map. The frame follows their rake and footprint.
+    center = Vector((2.65*sign,0,-2.65))
+    along = radial(pi*(.5-sign*.25))
+    front = radial(-sign*pi*.25)
+    def at(x,y,z):
+        return center + along*x + UP*y + front*z
+    def back(x,y,z):
+        return at(x,1.05+y*cos(.1)+z*sin(.1),-.43-y*sin(.1)+z*cos(.1))
+    crest = [back(i*.031,.46-.07*(i/20)**2,.105) for i in range(-20,21)]
+    gold.tube(crest,.018,GILT,front,12)
+    for s in (-1,1):
+        gold.tube([back(s*x,y,z) for x,y,z in ((.62,.39,.105),(.639,.382,.098),(.653,.351,.096),
+                   (.664,.299,.082),(.665,.118,.098),(.667,-.239,.094))],.017,GILT,front,10)
+        # Lacquered cap rolls down the outside of the upholstered arm.
+        channel = [(1.008,-.355),(1.021,-.206),(1.026,.188),
+                   (1.023,.296),(1.014,.351),(.993,.392),(.969,.413),(.934,.423),
+                   (.816,.422),(.697,.417),(.61,.402),(.57,.378)]
+        cap = [at(s*.696,h,z) for h,z in channel]
+        dark.tube(cap,.068,INK,along,18)
+        for side in (-1,1):
+            gold.tube([p+along*(side*.066) for p in cap],.008,GILT,along,8)
+        gold.lathe(at(s*.696,.9,.418),[(.032,.051),(.038,.062),(.032,.069),(.023,.074)],GILT,24,along*s)
+        for z in (-.36,.36):
+            foot = at(s*.561,0,z)
+            dark.lathe(foot,[(.049,.041),(.047,.078),(.067,.317),(.081,.349),(.079,.413)],INK,20)
+            gold.lathe(foot,[(.051,0),(.055,.006),(.055,.034),(.05,.072)],GILT,24)
+            gold.band(foot+UP*.338,.077,.013,.029,GILT,24)
+    # A supporting rail follows the underside of the seat, aligned
+    # with all four feet. Keep the soft front roll free of metal.
+    ring = []
+    for j in range(64):
+        a = j*tau/64
+        x,z = cos(a),sin(a)
+        ring.append(at(.645*abs(x)**.16*(1 if x>=0 else -1),
+                       .379,.431*abs(z)**.18*(1 if z>=0 else -1)))
+    dark.tube(ring,.027,INK,UP,9,True)
 
 
 def compass(inlay):
@@ -377,15 +428,18 @@ def station_clock(w):
 
     # A small teaspoon rests across the rim of each saucer. The lamps
     # have a pull switch and tiny turned bead at its end.
-    silver = w.batch("Cafe silver",.716,.283)
+    silver = w.batch("Cafe silver",.716,.283,smooth=True)
     for s in (-1,1):
         table = Vector((s*3.85,0,-1.65))
         spoon = table+Vector((-.202*s,.863,.241))
-        silver.beam(spoon-RIGHT*.106,spoon+RIGHT*.052,.012,.006,"#dad8c7",UP)
-        silver.beam(spoon-RIGHT*.114,spoon-RIGHT*.061,.017,.006,"#dad8c7",UP)
+        handle = []
+        for x,r,h in ((-.112,.002,.006),(-.11,.009,.006),(-.107,.011,.005),
+                      (-.096,.012,.005),(-.071,.009,.003),(-.02,.006,.0),(.031,.004,.001),(.059,.006,.0)):
+            handle.append([spoon+RIGHT*x+FRONT*(cos(tau*i/9)*r)+UP*(h+.0024*sin(tau*i/9)) for i in range(9)])
+        silver.loft(handle,"#dad8c7")
         ring = []
         for h,r in ((-.004,.57),(.0,1.),(.003,1.),(.001,.49)):
-            ring.append([spoon+RIGHT*(.077+r*.033*cos(j*tau/14))+FRONT*(r*.019*sin(j*tau/14))+UP*h for j in range(14)])
+            ring.append([spoon+RIGHT*(.077+r*.033*cos(j*tau/24))+FRONT*(r*.019*sin(j*tau/24))+UP*h for j in range(24)])
         silver.loft(ring,"#ede6cd")
         c = table + RIGHT*(.19*s)+FRONT*.066
         case.lathe(c,[(.003,1.026),(.003,1.213)],GILT,7)

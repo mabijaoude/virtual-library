@@ -10,6 +10,7 @@ type GlbNode = {
 };
 type Glb = {
   scene?: number; scenes: Array<{ nodes: number[] }>; nodes: GlbNode[];
+  materials: Array<{ name?: string }>;
   meshes: Array<{ primitives: Array<{ attributes: { POSITION: number }; material: number; indices?: number; mode?: number }> }>;
   accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }>;
   bufferViews: Array<{ byteOffset?: number; byteLength: number; byteStride?: number; extensions?: {

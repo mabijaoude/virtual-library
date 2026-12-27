@@ -16,7 +16,7 @@ Do not begin by editing a `.glb` or `.blend` file. First locate the layer that o
 | Generated architecture and set dressing | `scripts/blender/build_worlds.py`, `scripts/blender/rooms/<world>.py` | Walls, floors, built-in tables, columns, fittings, semantic anchors | Yes |
 | Dynamic React scene elements | `src/worlds/AssetWorld.tsx`, `src/worlds/RoomDetails.tsx`, `src/worlds/*Exterior.tsx`, and the individual world module | Animated exhibits, practical lights, exterior effects, code-generated geometry | No |
 | World behavior and placement | `src/worlds/registry.ts` | Spawn point, walkable bounds, obstacles, shelf bays, lighting, asset cache revisions | Only when referenced assets change |
-| Shelf construction and occupancy | `src/worlds/bays.ts`, `shared.tsx`, `caseShading.ts`, `reserve.ts` | Case dimensions, contact shadows and storage in unused rows | No |
+| Shelf construction and occupancy | `src/worlds/bays.ts`, `shared.tsx`, `caseShading.ts`, `reserve.ts`, `caseFinish.ts` | Case dimensions, contact shadows and storage in unused rows | No |
 | Shelf access | `src/worlds/layout.ts`, `shelfCollision.ts`, `guidedWalk.ts` | Book positions, unobstructed views, walking and camera routes | No |
 
 Search by the visible object name, component name, or world function:
@@ -29,6 +29,15 @@ rg -n "modern_arm_chair|Reading table|build_modern" scripts/blender/build_worlds
 The editable `.blend` files under `art-source/worlds/` contain local asset paths and stay out of version control. The command-line generator creates a missing working file and leaves an existing one alone. It always rebuilds the raw models from the Python sources. Record permanent edits in those sources so other contributors can reproduce them. Use a fresh checkout for a fresh set of editable scenes.
 
 The generator works in metres with Y up and +Z toward the entrance. Each room's `furnish(workshop)` function can add grouped fittings to its structural shell. The shared profiles in `scripts/blender/atelier.py` generate real meshes with per-vertex pigment. Reuse a batch for parts with the same finish to avoid one draw per moulding. Keep silhouettes, railings and supports in the base model. Reserve `detail=True` for close-up work such as relief carving. Preview both tiers with the runtime lights and furnishings.
+
+## Close-up detail and materials
+
+Inspect the nearest object at eye height as well as the whole room. Start at the Renaissance garden stop, walk left to the sill and look across the rose urns towards the arbor. Check the joints between stems, flower heads, soil and clay on the compact model. The smaller florets in the detailed model should enrich a silhouette that already reads well on a phone.
+
+- The pots, lavender, roses, vine leaves and planting wells use `scripts/blender/rooms/botany.py`. The cypress geometry and its needle texture live in `RenaissanceGarden.tsx`. Keep the roots fixed when adjusting wind in `gardenBreeze.ts`.
+- Use `surfaceFinish.ts` to apply material grain at the scale of the object. The default coordinates are world metres at rest. For an independently moving model, use local coordinates so the finish moves with the mesh. Give each shader variation a distinct program cache key.
+- Check both node and material names after optimization. Two otherwise identical finishes can collapse into one material. The Alexandrian baskets and palm fronds must stay separate because only the latter respond to wind. The regression checks in `roomFittings.test.ts` decode both shipped models.
+- Drawer plates identify the bay and compartment. Keep the slip, handle and drawer in the same occupancy branch in `reserveFittings`. Test a case just below and at half capacity, move a book to a different case, then undo the change. An occupied row always takes precedence over storage.
 
 ## Example of a runtime change
 

@@ -1,3 +1,4 @@
+import { surface } from "./surfaceFinish";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -10,13 +11,20 @@ import { LUNAR_ROVER, lunarHeight } from "./lunarTerrain";
 type Point = [number, number, number];
 const finishes = {
   hull: { color: "#c6c8c1", metalness: 0.42, roughness: 0.48 },
-  frame: { color: "#69777b", metalness: 0.75, roughness: 0.4 },
+  frame: { color: "#90a2a6", metalness: 0.49, roughness: 0.4 },
   insulation: { color: "#b58a48", metalness: 0.62, roughness: 0.45 },
   solar: { color: "#142c4c", metalness: 0.3, roughness: 0.32 },
-  rubber: { color: "#333735", metalness: 0.12, roughness: 0.93 },
+  rubber: { color: "#545857", metalness: 0.08, roughness: 0.93 },
   optics: { color: "#87d3de", metalness: 0.3, roughness: 0.2, emissive: "#397782", emissiveIntensity: 2.76 }
 } as const;
 type Finish = keyof typeof finishes;
+
+const lunarDust = surface(`
+  float wear = grain(plane*17.) + .48*grain(plane*57.);
+  float soil = (1.-smoothstep(.33,.91,pt.y))*(.36+.36*wear);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.166,.156,.135),soil);
+  diffuseColor.rgb *= 1.+.31*wear;
+`,undefined,"mesh");
 
 // Static fittings are merged by finish: a detailed vehicle with six draw batches.
 export function createRoverFittings(quality: ResolvedQuality) {
@@ -41,9 +49,31 @@ export function createRoverFittings(quality: ResolvedQuality) {
   box("hull", [-0.42, 1.24, -0.35], [0.55, 0.26, 0.66]);
   box("frame", [0.42, 1.21, -0.39], [0.54, 0.2, 0.67]);
   for (let i = 0; i < 8; i++) box("hull", [0.42, 1.326, -0.66 + i * 0.075], [0.5, 0.018, 0.018]);
+  // The camera boom, isolated radiator vanes and the sample drawer
+  // all sit inboard of the panel tips. They share the six rover finishes.
+  box("frame", [0,.798,.939],[.913,.294,.039]);
+  box("hull", [0,.797,.97],[.861,.226,.031]);
+  box("insulation", [0,.804,.995],[.343,.046,.024]);
+  for (const d of [-1,1]) {
+    for (const h of [.736,.875]) {
+      box("frame",[d*.342,h,.996],[.052,.032,.023]);
+    }
+    for (let j=0;j<10;j++) {
+      box("frame",[d*.897,.783,.068*j-.307],[.041,.242,.027],[.26,0,0]);
+    }
+    strut([d*.807,.598,.95],[d*.443,.639,1.144],.028);
+    strut([d*.443,.639,1.144],[0,.642,1.144],.028);
+    strut([d*.66,.982,-.73],[d*.258,1.627,-.522],.022);
+    strut([d*.258,1.627,-.522],[0,1.677,-.523],.019);
+    strut([d*.183,1.239,.68],[0,1.595,.641],.018);
+    strut([d*.181,1.24,.68],[d*.181,.955,.68],.016);
+    box("insulation",[d*.77,.985,.724],[.146,.07,.258]);
+  }
   // Front stereo navigation cameras and two recessed work lights.
   strut([0, 0.98, 0.64], [0, 1.63, 0.64], 0.045);
   box("hull", [0, 1.68, 0.66], [0.52, 0.18, 0.19]);
+  box("frame",[0,1.784,.707],[.613,.03,.297]);
+  box("insulation",[0,1.812,.615],[.256,.025,.166]);
   for (const x of [-0.17, 0.17]) {
     add("frame", new THREE.CylinderGeometry(0.069, 0.069, 0.06, 16), [x, 1.68, 0.78], [Math.PI / 2, 0, 0]);
     add("optics", new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), [x, 1.68, 0.815], [Math.PI / 2, 0, 0]);
@@ -58,6 +88,15 @@ export function createRoverFittings(quality: ResolvedQuality) {
     strut([Math.sign(x) * 0.77, 0.83, z * 0.65], [x * 0.93, 0.4, z], 0.035, "insulation");
     add("frame", new THREE.CylinderGeometry(0.21, 0.21, 0.035, 16), [x + Math.sign(x) * 0.155, 0.38, z], [0, 0, Math.PI / 2]);
     add("insulation", new THREE.CylinderGeometry(0.075, 0.075, 0.043, 12), [x + Math.sign(x) * 0.18, 0.38, z], [0, 0, Math.PI / 2]);
+    const outer = x + Math.sign(x)*.169;
+    add("hull",new THREE.TorusGeometry(.253,.022,6,24), [outer,.38,z],[0,Math.PI/2,0]);
+    add("frame",new THREE.TorusGeometry(.313,.013,5,24),[outer,.38,z],[0,Math.PI/2,0]);
+    for(let j=0;j<8;j++) {
+      const a = j*Math.PI/4;
+      // Fit the fasteners to the non-rotating hub cover.
+      add("insulation",new THREE.CylinderGeometry(.016,.016,.025,6),
+        [outer,.38+.148*Math.sin(a),z+.148*Math.cos(a)],[0,0,Math.PI/2]);
+    }
     const treadCount = quality === "lite" ? 14 : 24;
     for (let i = 0; i < treadCount; i++) {
       const angle = i / treadCount * Math.PI * 2;
@@ -119,8 +158,9 @@ export function LunarSurveyRover({ quality, reducedMotion }: { quality: Resolved
     position={[point.x, lunarHeight(point.x, point.y) + 0.043, point.y]}
     rotation-y={LUNAR_ROVER.yaw} scale={LUNAR_ROVER.scale}>
     {fittings.map(({ finish, geometry }) => <mesh key={finish} name={`Rover ${finish} fittings`} geometry={geometry}>
-      <meshStandardMaterial {...finishes[finish]} envMapIntensity={0.25}
-        {...(finish === "rubber" ? { onBeforeCompile: grousers } : {})} />
+      <meshStandardMaterial {...finishes[finish]} envMapIntensity={0.26}
+        {...(finish === "rubber" ? { onBeforeCompile: grousers } :
+          { onBeforeCompile: lunarDust, customProgramCacheKey: () => "regolith-dust" })} />
     </mesh>)}
     {[-1.08, 1.08].flatMap((x) => [-0.68, 0.68].map((z) => <mesh key={`${x}-${z}`} name="Rover tire" position={[x, 0.38, z]} rotation-z={Math.PI / 2}>
       <cylinderGeometry args={[0.42, 0.42, 0.28, 24]} />

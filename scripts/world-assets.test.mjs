@@ -229,11 +229,13 @@ describe("world assets", () => {
       "utf8",
     );
     const cycloramaSource = exteriorSource.slice(
-      exteriorSource.indexOf("function HarborCyclorama"),
+      exteriorSource.indexOf("function harborSky"),
       exteriorSource.indexOf("function rigMaterial"),
     );
-    expect(cycloramaSource).toContain("<cylinderGeometry");
-    expect(cycloramaSource).not.toContain("<boxGeometry");
+    expect(cycloramaSource).toContain("new THREE.CylinderGeometry(");
+    expect(cycloramaSource).toContain("geometry={sky}");
+    expect(cycloramaSource).toContain("map={backdrop}");
+    expect(cycloramaSource).not.toMatch(/<boxGeometry|new THREE\.BoxGeometry/);
   });
 
   it("uses the shared water surface and a single moving coastal flock", () => {

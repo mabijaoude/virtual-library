@@ -150,12 +150,89 @@ def furnish(w):
             deck.box((x + dx, 1.08, -7.35), (0.15, 0.36, 0.075), OCHRE)
         for i in range(-6, 7):
             deck.box((x + 0.129 * i, 0.44, -7.3), (0.072, 0.28, 0.032), GRAPHITE)
+    survey_consoles(w)
     survey_dish(w)
     power_station(w)
 
 
+def survey_consoles(w):
+    """Field computers within the two original sealed instrument footprints."""
+    shell = w.batch("Survey console armour", .28, .4, bevel=.006)
+    trim = w.batch("Survey adjusters", .493, .356, smooth=True)
+    lamp = w.batch("Instrument readouts", .08, .3, glow=("#8edeea",1.24))
+    for x in (-5.2,5.2):
+        # Register the screen frame on the actual twelve-hundredths-radian
+        # rake used by the two live topographic displays.
+        center = Vector((x,1.05,-7.393))
+        normal = FRONT*cos(.12)+UP*sin(.12)
+        vertical = UP*cos(.12)-FRONT*sin(.12)
+        for side in (-1,1):
+            shell.box(center+RIGHT*(side*.924),(.043,.478,.053),TITANIUM,(-.12,0,0))
+            shell.box(center+vertical*(side*.222),(1.81,.035,.052),GRAPHITE,(-.12,0,0))
+            for i in (-1,1):
+                p = center+vertical*(i*.214)+RIGHT*(side*.921)
+                trim.lathe(p,[(.012,.017),(.012,.029),(.009,.033)],SEAL,10,normal)
+        # Guarded keys, cable recesses, thermal ribs and two knurled wheels.
+        shell.box((x,.722,-7.289),(1.922,.083,.237),GRAPHITE)
+        shell.box((x,.699,-7.192),(1.947,.061,.048),TITANIUM)
+        for i in range(-6,7):
+            px = x+i*.102
+            shell.box((px,.77,-7.26),(.091,.015,.095),SEAL)
+            shell.box((px,.786,-7.26),(.073,.023,.063),
+                      OCHRE if not i else TITANIUM if i%4==0 else GRAPHITE)
+            if i%3==0:
+                lamp.box((px,.799,-7.251),(.033,.004,.008),LIGHT)
+        for d in (-1,1):
+            p = Vector((x+d*.824,.763,-7.262))
+            trim.lathe(p,[(.072,0),(.072,.012),(.057,.019),(.056,.063),
+                          (.053,.073),(.039,.076)],TITANIUM,24)
+            trim.band(p+UP*.017,.063,.009,.011,OCHRE,26)
+            for j in range(16):
+                v = FRONT*cos(tau*j/16)+RIGHT*sin(tau*j/16)
+                trim.lathe(p+v*.055,[(.0035,.022),(.0035,.058)],GRAPHITE,5)
+            shell.box(p+UP*.076+RIGHT*(d*.03),(.039,.003,.009),SEAL)
+            side = RIGHT*d
+            # The cheek plate projects only 7 cm beyond the original case.
+            outer = Vector((x+d*1.118,.723,-7.8))
+            shell.box(outer,(.031,.862,.718),GRAPHITE,(-.12,0,0))
+            shell.box(outer+side*.019,(.027,.787,.649),TITANIUM,(-.12,0,0))
+            for i in range(8):
+                shell.box(outer+side*.035+UP*(.071*i-.31),
+                          (.025,.029,.47),SEAL,(-.12,0,0))
+            for i in (-1,1):
+                p = outer+side*.038+FRONT*(i*.262)
+                for h in (-.31,.31):
+                    trim.lathe(p+UP*h,[(.018,-.015),(.019,.009),(.013,.016)],GRAPHITE,8,side)
+            trim.tube([outer+side*r+UP*.248+FRONT*v for r,v in
+                      ((.025,-.21),(.061,-.21),(.072,-.187),(.072,.186),(.061,.212),(.026,.212))],
+                      .021,OCHRE,UP,10)
+            shell.box((x+d*.687,.432,-8.232),(.533,.327,.073),GRAPHITE)
+            for i in range(4):
+                shell.box((x+d*.688,.341+i*.063,-8.274),(.334,.018,.032),TITANIUM)
+        for j in range(4):
+            lamp.box((x-.64+.061*j,1.307,-7.432),(.042,.022,.025),LIGHT)
+        trim.lathe((x,1.311,-7.459),[(.032,-.945),(.032,.945)],GRAPHITE,12,RIGHT)
+        shell.box((x,1.303,-7.895),(1.944,.047,.628),TITANIUM,(-.12,0,0))
+        for j in range(20):
+            shell.box((x+(j-9.5)*.079,1.33,-7.91),(.036,.009,.373),SEAL,(-.12,0,0))
+
+    # Recessed fittings and seam on the research bench. Leave the entire
+    # central volume for the rotating globe and its inclined orbit.
+    for side in (-1,1):
+        for d in (-1,1):
+            shell.box((side*1.227,.769,.2+d*.672),(.406,.058,.028),GRAPHITE)
+            for j in (-1,1):
+                trim.lathe((side*1.227+.158*j,.769,.2+d*.685),
+                           [(.015,-.006),(.015,.012)],TITANIUM,8,FRONT*d)
+            shell.box((side*1.441,.858,.2+d*.431),(.039,.012,.254),OCHRE)
+        for d in (-1,1):
+            x = side*1.211
+            shell.box((x,.059,.2+d*.309),(.346,.119,.256),GRAPHITE)
+            trim.band((x,.063,.2+d*.309),.143,.027,.024,TITANIUM,24)
+
+
 def survey_dish(w):
-    dish = w.batch("Polar tracking station", 0.18, 0.62)
+    dish = w.batch("Polar tracking station", 0.18, 0.62, smooth=True)
     ribs = w.batch("Antenna feed lines", 0.24, 0.5, detail=True)
     base = Vector((15.1, 0, -47))
     for i in range(4):
@@ -166,23 +243,45 @@ def survey_dish(w):
     dish.lathe(base, [(0.75, -4), (0.75, 1.92), (0.9, 2.02), (0.9, 2.35), (0.49, 2.41), (0.49, 4.8)], PORCELAIN)
     dish.lathe(base, [(0.78, 1.45), (0.78, 1.79)], OCHRE)
     dish.lathe(base, [(0.88, 2.84), (0.88, 3.08)], GRAPHITE)
+    for h,r in ((.276,.749),(1.34,.775),(1.892,.83),(2.311,.915),(3.076,.877),(3.391,.5)):
+        dish.band(base+UP*h,r,.072,.067,TITANIUM,32)
+    for j in range(12):
+        arm = Vector((cos(tau*j/12),0,sin(tau*j/12)))
+        dish.beam(base+UP*1.914+arm*.86,base+UP*3.18+arm*.482,.09,.072,GRAPHITE)
+        dish.lathe(base+arm*.764,[(.056,.346),(.056,1.324)],TITANIUM,10)
+    for sign in (-1,1):
+        for i in range(7):
+            dish.beam(base+Vector((sign*1.41,.17+i*.27,.31)),
+                      base+Vector((sign*1.41,.17+i*.27,-.31)),.043,.039,OCHRE)
+        for z in (-.313,.313):
+            dish.tube([base+Vector((sign*u,h,z)) for u,h in
+                       ((1.42,-.78),(1.42,1.93),(1.32,2.033),(.833,2.034))],
+                      .045,TITANIUM,FRONT,8)
     # Keep the drive skirt above the static bearing. The feed support,
     # reflector and rear ribs all rotate about the optical axis pedestal.
-    dish = w.batch("Tracking reflector", 0.19, 0.58)
+    dish = w.batch("Tracking reflector", 0.19, 0.58, smooth=True)
     center = base + UP * 4.8
     axis = Vector((-0.55, 0.68, 0.48)).normalized()
     u = axis.orthogonal().normalized()
     v = axis.cross(u)
     profile = [(0.27 + i * 0.31, i * i * 0.0085) for i in range(12)]
     dish.lathe(center, profile + [(r, h - 0.08) for r, h in reversed(profile)], PORCELAIN, 48, axis, True)
+    dish.lathe(center,[(.381,-.099),(.383,.036),(.329,.097),(.211,.122)],GRAPHITE,40,axis)
+    dish.band(center+axis*.063,.357,.037,.044,TITANIUM,40,axis)
     dish.band(center + axis * profile[-1][1], profile[-1][0], 0.13, 0.17, TITANIUM, 48, axis)
+    for r,h in profile[2:11:3]:
+        dish.band(center+axis*(h+.008),r,.026,.019,"#acb5b8",64,axis)
     for j in range(16):
         radial = u * cos(tau * j / 16) + v * sin(tau * j / 16)
         ribs.tube(
             [center + axis * (h - 0.1) + radial * r for r, h in profile], 0.043, GRAPHITE, axis.cross(radial)
         )
+        dish.tube([center+axis*(h+.007)+radial*r for r,h in profile],
+                  .013,"#aeb7bb",axis.cross(radial),5)
         if j % 4 == 0:
             dish.beam(center + radial * 2.1 + axis * 0.3, center + axis * 3.12, 0.071, 0.071, GRAPHITE)
+    for h,r in ((2.804,.259),(3.125,.309),(3.413,.216)):
+        dish.band(center+axis*h,r,.051,.037,GRAPHITE,24,axis)
     dish.lathe(center, [(0.23, 2.75), (0.31, 3.11), (0.18, 3.48)], OCHRE, 16, axis)
 
 

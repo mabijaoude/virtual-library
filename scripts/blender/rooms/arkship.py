@@ -20,6 +20,7 @@ def furnish(w):
     hardware = w.batch("Shutter hardware", 0.47, 0.38, detail=True)
     service_tender(w)
     docking_sill(w)
+    pressure_fittings(w)
 
     # One curved section serves the pressure shell, gasket and internal ribs.
     def arc(z, offset):
@@ -185,7 +186,120 @@ def furnish(w):
         )
     for y in (1.53, 3.83):
         trim.lathe((7.75, y, 0), [(0.12, -0.14), (0.16, -0.1), (0.16, 0.1), (0.11, 0.16)], BRASS)
+    transit_instrument(w, center, axis, ice)
 
+
+def transit_instrument(w, center, axis, ice):
+    """A split pivot and an engraved, double-sided meridian over a focus drum."""
+    satin = w.batch("Machined azimuth", .537, .344)
+    glass = w.batch("Transit enamel", .194, .322, smooth=True)
+    marks = w.batch("Vernier divisions", .421, .398, detail=True)
+    foot = Vector((center.x, 0, 0))
+    # Steel and ceramic sleeves around the original spindle. Interrupted ribs
+    # let the bronze adjustment wheel cast its own shadows into the channels.
+    for y, r, span, color in ((.19,.691,.152,BLUE),(.29,.684,.022,BRASS),
+                              (.545,.317,.056,SEAL),(.587,.329,.029,BRASS),
+                              (1.086,.304,.041,BRASS),(1.129,.342,.045,SEAL),
+                              (1.221,.482,.023,BONE),(1.292,.541,.032,BRASS)):
+        satin.band(foot + UP*y, r, .033, span, color, 48)
+    glass.lathe(foot, [(.289,.594),(.302,.637),(.289,.681),(.266,.742),
+                       (.252,.978),(.267,1.076)], "#223642", 40)
+    for i in range(24):
+        a = tau * i/24
+        n = Vector((cos(a), 0, sin(a)))
+        satin.beam(foot+UP*.63+n*.294, foot+UP*1.088+n*.264,
+                   .036,.044, BONE if i%3==0 else BLUE, n)
+        if i%3==0:
+            satin.lathe(foot+UP*.19+n*.696, [(.036,0),(.033,.023)], BONE, 6, n)
+    for s in (-1,1):
+        side = axis*s
+        # Inlay frames the scale on both sides so it can be read on approach
+        # from either reading chair. The existing luminous inner lip stays clear.
+        for r, col in ((1.115, SEAL),(1.224, BONE)):
+            satin.band(center + side*.066,r,.016,.018,col,96,axis)
+        for i in range(72):
+            a = tau*i/72
+            n = UP*cos(a) + axis.cross(UP)*sin(a)
+            if i%6 == 0:
+                p = center + n*1.189 + side*.074
+                satin.lathe(p, [(.049,-.013),(.045,.018),(.036,.023)], SEAL, 14, side)
+                (ice if i%18==0 else satin).lathe(p, [(.026,.019),(.022,.027)], BONE, 12, side)
+            if s<0:
+                satin.beam(center+side*.07+n*1.13, center+side*.07+n*1.182,.017,.012,SEAL,side)
+            b = a + tau/144
+            v = UP*cos(b)+axis.cross(UP)*sin(b)
+            marks.beam(center+side*.071+v*1.136,center+side*.071+v*1.157,.007,.011,BONE,side)
+        for h in (-1,1):
+            p = center + UP*h*1.158
+            satin.lathe(p, [(.145,.063),(.146,.164),(.127,.185),(.097,.187)],BLUE,24,side)
+            satin.band(p+side*.183,.113,.017,.023,BRASS,28,side)
+            glass.lathe(p, [(.09,.172),(.088,.196),(.063,.213),(.021,.22)],"#123549",24,side)
+            ice.band(p+side*.197,.082,.009,.01,ICE,24,side)
+            marks.lathe(p, [(.027,.216),(.023,.226)],BONE,8,side)
+
+
+def pressure_fittings(w):
+    """Cast bezels, dogged pressure plates and return rails inside the jambs."""
+    alloy = w.batch("Transfer fittings", .419, .433)
+    lens = w.batch("Transfer glass", .381, .213, smooth=True)
+    studs = w.batch("Lock fastenings", .456, .379, detail=True)
+    # Leaves themselves are supplied by the app. Hardware sits on their
+    # inner face and clears the centre seam, handles and threshold.
+    for side in (-1, 1):
+        x = 4.25 + side*1.218
+        for y, hh in ((.603,.39),(1.72,.395),(2.907,.362),(4.041,.326)):
+            p = Vector((x,y,13.635))
+            span = .863
+            loop = [p+RIGHT*a+UP*b for a,b in
+                    ((-span,-hh+.15),(-span+.15,-hh),(span-.15,-hh),(span,-hh+.15),
+                     (span,hh-.15),(span-.15,hh),(-span+.15,hh),(-span,hh-.15))]
+            alloy.prism(loop,(0,0,.049),"#415666" if y>1.2 else BLUE)
+            alloy.rail(loop,.049,.064,SEAL,FRONT,True)
+            for s in (-1,1):
+                studs.lathe(p+RIGHT*.771*s, [(.038,-.045),(.038,0)], BONE, 6, FRONT)
+            if y>3 or y<1:
+                for j in range(-4,5):
+                    alloy.box(p+RIGHT*.133*j-FRONT*.008,(.069,.187,.028),SEAL,(0,0,.24))
+        p = Vector((x,2.907,13.62))
+        alloy.lathe(p, [(.386,-.039),(.386,.02)],SEAL,36,FRONT)
+        alloy.band(p-FRONT*.053,.335,.086,.092,BONE,36,FRONT)
+        alloy.band(p-FRONT*.091,.286,.026,.038,BRASS,36,FRONT)
+        lens.lathe(p, [(.292,-.062),(.264,-.114),(.14,-.13),(.023,-.137)],"#27516a",40,FRONT)
+        for i in range(12):
+            a = tau*i/12
+            alloy.lathe(p+(RIGHT*cos(a)+UP*sin(a))*.342,[(.019,-.118),(.02,-.094)],SEAL,6,FRONT)
+        for y in (.77,2.05,3.67):
+            p = Vector((4.25 + side*2.37,y,13.489))
+            alloy.box(p,(.217,.276,.177),BLUE)
+            alloy.box(p-FRONT*.095,(.169,.084,.033),BRASS)
+        q = Vector((4.25 + side*.16,1.4,13.654))
+        alloy.box(q,(.183,.56,.064),BLUE)
+        alloy.box(q-FRONT*.03,(.109,.421,.026),SEAL)
+
+    # Return the handholds to the uprights at both ends. No railing crosses
+    # the low seated sightline to the planet.
+    for z in (-11.7,-6,-.3,5.4,11.1):
+        for y in (.568,1.033,2.09,4.571):
+            p = Vector((10.183,y,z))
+            alloy.box(p,(.082,.202,.33),SEAL)
+            alloy.box(p-RIGHT*.047,(.037,.12,.287),BLUE)
+            for s in (-1,1):
+                alloy.lathe(p+FRONT*.107*s,[(.03,-.084),(.03,-.061)],BONE,6,RIGHT)
+        alloy.tube([(10.16,1.034,z),(10.022,1.034,z),(9.963,1.087,z),
+                    (9.963,2.036,z),(10.022,2.089,z),(10.16,2.089,z)],.037,BRASS,FRONT,12)
+        alloy.lathe((9.963,1.56,z),[(.036,-.361),(.047,-.321),(.047,.321),(.036,.361)],SEAL,14)
+        for y in (1.23,1.89):
+            alloy.band((9.963,y,z),.046,.01,.034,BONE,16)
+    for z in (-8.85,-3.15,2.55,8.25):
+        for s in (-1,1):
+            p = Vector((10.118,.97,z+s*1.85))
+            alloy.lathe(p,[(.092,-.018),(.094,.029)],SEAL,12,RIGHT)
+            alloy.lathe(p,[(.058,-.043),(.067,-.016)],BONE,8,RIGHT)
+            alloy.box(p-RIGHT*.045,(.009,.022,.066),SEAL)
+            alloy.box(p+FRONT*.168*s,(.076,.122,.062),BLUE)
+        alloy.box((10.184,.881,z),(.065,.049,3.32),SEAL)
+        for i in range(-3,4):
+            alloy.box((10.148,.881,z+i*.086),(.023,.031,.048),BONE if i else BRASS)
 
 
 def service_tender(w):

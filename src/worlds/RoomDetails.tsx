@@ -1,8 +1,9 @@
-import { useFrame } from "@react-three/fiber";
 import { RoundedBox, useTexture } from "@react-three/drei";
 import { useContext, useEffect, useMemo, useRef } from "react";
 import { RoomClock } from "./roomTime";
-import { tableContact } from "./salon";
+import { surface } from "./surfaceFinish";
+import { mohair, tableContact } from "./salon";
+import { FlightChairTrim, flightFinish } from "./FlightChairTrim";
 import * as THREE from "three";
 import { InstancedBoxes, InstancedCylinders } from "./shared";
 import { FoundryRelayWall } from "./FoundryRelayWall";
@@ -297,7 +298,20 @@ function AlexandriaDetails({ world, castShadow, maps }: DetailProps) {
       <ScholarDesk position={[3.75, 0, -7.0]} castShadow={castShadow} maps={maps} />
       <StoolCluster positions={[[-4.5, 0, -5.9], [4.5, 0, -5.9]]} wood="#f3c599" castShadow={castShadow} maps={maps} />
       <PaperCluster positions={[[-3.75, 0.91, -7.0, 0.04], [3.75, 0.91, -7.0, -0.04]]} color="#ddc99a" normalMap={maps.paperNormal} />
-      <PapyrusBaskets positions={[[-5.9, 0, -5.8], [5.9, 0, -5.8]]} castShadow={castShadow} maps={maps} />
+      <InstancedBoxes
+        transforms={[-1, 1].map(sign => ({
+          position: [3.75 * sign, .919, -7],
+          scale: [.778, .0015, .538],
+          rotation: [0, -sign * .04, 0]
+        }))}
+        map={maps.papyrus.map}
+        normalMap={maps.papyrus.normalMap}
+        roughnessMap={maps.papyrus.roughnessMap}
+        color="#ffe7b7"
+        normalScale={.18}
+        roughness={.94}
+        castShadow={false}
+      />
     </group>
   );
 }
@@ -364,21 +378,27 @@ function DecoSideTable({ position, castShadow, maps }: {
 }) {
   return (
     <group position={position}>
-      <mesh position={[0, 0.08, 0]} castShadow={castShadow}>
-        <cylinderGeometry args={[0.42, 0.48, 0.16, 12]} />
-        <meshStandardMaterial color="#b99550" normalMap={maps.metal.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} roughness={0.48} metalness={0.84} envMapIntensity={0.42} />
-      </mesh>
-      <mesh position={[0, 0.42, 0]} castShadow={castShadow}>
-        <cylinderGeometry args={[0.1, 0.14, 0.68, 12]} />
-        <meshStandardMaterial color="#b99550" normalMap={maps.metal.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} roughness={0.48} metalness={0.84} envMapIntensity={0.42} />
-      </mesh>
       <mesh position={[0, 0.78, 0]} castShadow={castShadow} receiveShadow>
-        <cylinderGeometry args={[0.48, 0.48, 0.1, 24]} />
+        <cylinderGeometry args={[0.48, 0.48, 0.1, 64]} />
         <meshPhysicalMaterial onBeforeCompile={tableContact} color="#eee5d0" map={maps.marble.map} normalMap={maps.marble.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} roughnessMap={maps.marble.roughnessMap} roughness={0.34} clearcoat={0.34} clearcoatRoughness={0.38} />
       </mesh>
     </group>
   );
 }
+
+// Both worktops share the same layout in mirror image.
+const scriptoria = surface(`
+  vec2 p = vec2(abs(pt.x) - 3.75, pt.z + 7.);
+  float jar = 1. - smoothstep(.108,.259,length(p-vec2(.96,-.21)));
+  float rolls = length(max(vec2(0.),abs(p+vec2(.877,.245))-vec2(.273,.068)));
+  float mat = length(max(vec2(0.),abs(p)-vec2(.37,.259)));
+  float pots = length(max(vec2(0.),abs(p-vec2(.8,.226))-vec2(.039,.103)));
+  float ink = 1.-smoothstep(.0,.081,pots);
+  float pen = abs(p.x-.53+.24*(p.y-.056));
+  float shadow = .63*jar+.68*(1.-smoothstep(.0,.116,rolls))+.52*ink
+               + .42*(1.-smoothstep(.0,.052,mat))+.41*(1.-smoothstep(.0,.024,pen))*(1.-smoothstep(.16,.2,abs(p.y-.056)));
+  diffuseColor.rgb *= 1.-min(.8,shadow)*smoothstep(.84,.899,pt.y);
+`);
 
 function ScholarDesk({ position, castShadow, maps }: {
   position: [number, number, number];
@@ -388,7 +408,7 @@ function ScholarDesk({ position, castShadow, maps }: {
   return (
     <group position={position}>
       <RoundedBox position={[0, 0.82, 0]} args={[2.55, 0.16, 1.02]} radius={0.045} smoothness={3} castShadow={castShadow} receiveShadow>
-        <meshStandardMaterial color="#ffddae" map={maps.wood.map} normalMap={maps.wood.normalMap} normalScale={new THREE.Vector2(0.24, 0.24)} roughness={0.66} envMapIntensity={0.32} />
+        <meshStandardMaterial color="#ffddae" onBeforeCompile={scriptoria} customProgramCacheKey={() => "scribe"} map={maps.wood.map} normalMap={maps.wood.normalMap} normalScale={new THREE.Vector2(0.24, 0.24)} roughness={0.66} envMapIntensity={0.32} />
       </RoundedBox>
       <mesh position={[0, 0.7, 0]}>
         <boxGeometry args={[2.18, 0.18, 0.72]} />
@@ -420,6 +440,7 @@ function ChairCluster({ positions, upholstery, frame, style, castShadow, maps }:
 }) {
   const deco = style === "deco";
   const tech = style === "tech";
+  const cloth = deco ? { onBeforeCompile: mohair, customProgramCacheKey: () => "channel-weave" } : flightFinish;
   const seatWidth = deco ? 1.42 : 1.3;
   const backHeight = deco ? 0.9 : 0.98;
   const frameMaps = maps.metal;
@@ -433,14 +454,14 @@ function ChairCluster({ positions, upholstery, frame, style, castShadow, maps }:
       {positions.map(([x, y, z, rotationY]) => (
         <group key={`${x}:${z}`} position={[x, y, z]} rotation-y={rotationY}>
           <RoundedBox position={[0, 0.55, 0]} args={[seatWidth, 0.24, 1.02]} radius={deco ? 0.13 : 0.075} smoothness={4} castShadow={castShadow} receiveShadow>
-            <meshPhysicalMaterial color={upholstery} normalMap={maps.leather.normalMap} normalScale={new THREE.Vector2(0.2, 0.2)} roughness={deco ? 0.88 : 0.74} sheen={deco ? 0.42 : 0.12} sheenColor={new THREE.Color(upholstery)} clearcoat={tech ? 0.12 : 0.04} clearcoatRoughness={0.72} />
+            <meshPhysicalMaterial {...cloth} color={upholstery} normalMap={maps.leather.normalMap} normalScale={new THREE.Vector2(0.2, 0.2)} roughness={deco ? 0.88 : 0.74} sheen={deco ? 0.42 : 0.12} sheenColor={new THREE.Color(upholstery)} clearcoat={tech ? 0.12 : 0.04} clearcoatRoughness={0.72} />
           </RoundedBox>
           <RoundedBox position={[0, 1.05 + (backHeight - 0.9) / 2, -0.43]} rotation-x={-0.1} args={[seatWidth, backHeight, 0.2]} radius={deco ? 0.12 : 0.065} smoothness={4} castShadow={castShadow} receiveShadow>
-            <meshPhysicalMaterial color={upholstery} normalMap={maps.leather.normalMap} normalScale={new THREE.Vector2(0.2, 0.2)} roughness={deco ? 0.9 : 0.76} sheen={deco ? 0.45 : 0.1} sheenColor={new THREE.Color(upholstery)} />
+            <meshPhysicalMaterial {...cloth} color={upholstery} normalMap={maps.leather.normalMap} normalScale={new THREE.Vector2(0.2, 0.2)} roughness={deco ? 0.9 : 0.76} sheen={deco ? 0.45 : 0.1} sheenColor={new THREE.Color(upholstery)} />
           </RoundedBox>
-          {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
+          {tech && [-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
             <mesh key={`${sx}:${sz}`} position={[sx * (seatWidth / 2 - 0.15), 0.24, sz * 0.36]} castShadow={castShadow}>
-              <cylinderGeometry args={[tech ? 0.055 : 0.07, tech ? 0.07 : 0.085, 0.48, deco ? 12 : 10]} />
+              <cylinderGeometry args={[0.055, 0.07, 0.48, 24]} />
               <meshStandardMaterial color={frame} map={frameMaps.map} normalMap={frameMaps.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} {...frameFinish} />
             </mesh>
           )))}
@@ -448,50 +469,18 @@ function ChairCluster({ positions, upholstery, frame, style, castShadow, maps }:
             <group position={[0, 1.05, -0.43]} rotation-x={-0.1}>
               {[-3, -2, -1, 0, 1, 2, 3].map(i => (
                 <RoundedBox key={i} position={[0.178 * i, 0.014, 0.082]} args={[0.179, 0.856 - 0.014 * i * i, 0.164]} radius={0.078} smoothness={2} receiveShadow>
-                  <meshPhysicalMaterial color="#20715b" normalMap={maps.leather.normalMap} roughness={0.84} sheen={0.48} sheenColor={new THREE.Color("#72967c")} />
+                  <meshPhysicalMaterial {...cloth} color="#20715b" normalMap={maps.leather.normalMap} roughness={0.84} sheen={0.48} sheenColor={new THREE.Color("#72967c")} />
                 </RoundedBox>
               ))}
-              <InstancedBoxes color="#d1a558" metalness={0.48} roughness={0.45} transforms={[
-                { position: [0, 0.423, 0.01], scale: [1.216, 0.057, 0.168] },
-                ...[-1, 1].map(s => ({ position: [s*0.671, 0.014, 0.043] as [number, number, number], scale: [0.031, 0.754, 0.085] as [number, number, number] }))
-              ]} />
             </group>
             <RoundedBox position-y={0.426} args={[1.43, 0.079, 1.047]} radius={0.038} smoothness={2}>
               <meshStandardMaterial color="#b8914d" metalness={0.4} roughness={0.41} />
             </RoundedBox>
             {[-1,1].map(s => <RoundedBox key={s} position={[s*0.696, 0.773, -0.023]} args={[0.172, 0.462, 0.836]} radius={0.072} smoothness={2}>
-              <meshStandardMaterial color="#12483c" normalMap={maps.leather.normalMap} roughness={0.79} />
+              <meshStandardMaterial {...cloth} color="#12483c" normalMap={maps.leather.normalMap} roughness={0.79} />
             </RoundedBox>)}
           </group>}
-          {tech && <group>
-            <InstancedBoxes color="#ffffff" metalness={0.33} roughness={0.49} castShadow={castShadow} transforms={[
-              { position: [0, 1.11, -0.55], rotation: [-0.1, 0, 0], scale: [1.12, 0.73, 0.07], color: frame },
-              { position: [0, 1.11, -0.59], rotation: [-0.1, 0, 0], scale: [0.99, 0.62, 0.04], color: "#344755" },
-              { position: [0, 1.29, -0.64], rotation: [-0.1, 0, 0], scale: [0.66, 0.046, 0.035], color: "#e3ac66" },
-              ...[-1, 1].flatMap(side => [
-                { position: [0.63*side, 0.68, 0.22] as [number, number, number], scale: [0.075, 0.52, 0.085] as [number, number, number], color: frame },
-                { position: [0.63*side, 0.89, -0.03] as [number, number, number], scale: [0.105, 0.08, 0.82] as [number, number, number], color: frame }
-              ])
-            ]} />
-            <RoundedBox position={[0, 1.36, -0.317]} args={[0.84, 0.32, 0.15]} radius={0.06} smoothness={2}>
-              <meshStandardMaterial color={upholstery} roughness={0.8} />
-            </RoundedBox>
-          </group>}
-          {!tech && [-1, 1].map((side) => (
-            <group key={side}>
-              <mesh position={[side * (seatWidth / 2 + 0.03), 0.77, -0.02]} castShadow={castShadow}>
-                <boxGeometry args={[0.08, 0.5, 0.08]} />
-                <meshStandardMaterial color={frame} map={frameMaps.map} normalMap={frameMaps.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} {...frameFinish} />
-              </mesh>
-              <RoundedBox position={[side * (seatWidth / 2 + 0.03), 1.0, 0.08]} args={[0.13, 0.1, 0.72]} radius={0.035} smoothness={3}>
-                <meshStandardMaterial color={deco ? frame : upholstery} normalMap={deco ? maps.metal.normalMap : maps.leather.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} roughness={deco ? 0.48 : 0.78} metalness={deco ? 0.78 : 0} envMapIntensity={0.42} />
-              </RoundedBox>
-            </group>
-          ))}
-          <mesh position={[0, 0.31, 0]}>
-            <boxGeometry args={[seatWidth - 0.35, 0.065, 0.065]} />
-            <meshStandardMaterial color={frame} map={frameMaps.map} normalMap={frameMaps.normalMap} normalScale={new THREE.Vector2(0.12, 0.12)} {...frameFinish} />
-          </mesh>
+          {tech && <FlightChairTrim upholstery={upholstery} frame={frame} castShadow={castShadow} />}
         </group>
       ))}
     </group>
@@ -563,11 +552,10 @@ function SignalGauges({ reducedMotion, color }: { reducedMotion: boolean; color:
     lights.current.instanceMatrix.needsUpdate = true;
   }, []);
   const time = useContext(RoomClock);
-  useFrame(() => {
-    if (!lights.current || reducedMotion) return;
-    const material = lights.current.material;
-    if (!Array.isArray(material)) material.opacity = 0.82 + Math.sin(time.value * 1.8) * 0.14;
-  });
+  const uniforms = useMemo(() => ({
+    seconds: reducedMotion ? { value: 0 } : time,
+    phosphor: { value: new THREE.Color(color) }
+  }), [color, time, reducedMotion]);
   return (
     <group position={[0, 0.553, 4.006]}>
       <mesh>
@@ -575,8 +563,38 @@ function SignalGauges({ reducedMotion, color }: { reducedMotion: boolean; color:
         <meshStandardMaterial color="#111a1f" metalness={0.55} roughness={0.42} />
       </mesh>
       <instancedMesh ref={lights} args={[undefined, undefined, 5]} position={[0, 0, 0.055]}>
-        <circleGeometry args={[0.075, 16]} />
-        <meshBasicMaterial color={color} transparent opacity={0.66} toneMapped={false} />
+        <circleGeometry args={[0.093, 40]} />
+        <shaderMaterial toneMapped={false} uniforms={uniforms}
+          vertexShader={`
+            varying vec2 face;
+            varying float meter;
+            void main(){
+              face = 2.*uv-1.;
+              meter = instanceMatrix[3].x;
+              gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+            }`}
+          fragmentShader={`
+            varying vec2 face;
+            varying float meter;
+            uniform float seconds;
+            uniform vec3 phosphor;
+            void main(){
+              float radius = length(face);
+              float angle = atan(face.x,face.y);
+              float needle = meter*1.4+.22*sin(1.18*seconds+11.*meter)+.104*sin(2.73*seconds+meter);
+              vec2 hand = vec2(sin(needle),cos(needle));
+              float tick = abs(fract(5.*angle+.5)-.5);
+              float ink = smoothstep(.73,.89,radius);
+              if(abs(angle)<2.24 && radius>.58) ink += 1.-smoothstep(.065,.19,tick);
+              vec3 light = mix(phosphor,vec3(.629,.922,.82),.28)*(1.-.54*radius);
+              vec3 base = mix(light, vec3(.012,.023,.024), clamp(ink,0.,1.));
+              vec2 pen = face-hand*clamp(dot(face,hand),-.14,.65);
+              base = mix(base, vec3(.36,.021,.009),1.-smoothstep(.028,.053,length(pen)));
+              base *= smoothstep(.05,.11,radius);
+              base += .18*(1.-smoothstep(.02,.65,length(face-vec2(-.29,.54))));
+              gl_FragColor = vec4(base,1.);
+              #include <colorspace_fragment>
+            }`}/>
       </instancedMesh>
     </group>
   );
@@ -594,29 +612,6 @@ function ControlPlinths({ positions, accent, castShadow }: { positions: Array<[n
           <meshBasicMaterial map={displays[index]} color={displays[index] ? "#ffffff" : accent} toneMapped={false} />
         </mesh>
       ))}
-    </group>
-  );
-}
-
-function PapyrusBaskets({ positions, castShadow, maps }: { positions: Array<[number, number, number]>; castShadow: boolean; maps: FurnishingMaps }) {
-  return (
-    <group>
-      <InstancedCylinders transforms={positions.map(([x, , z]) => ({ position: [x, 0.42, z], scale: [0.46, 0.72, 0.46] }))} color="#8b5f37" map={maps.papyrus.map} normalMap={maps.papyrus.normalMap} roughnessMap={maps.papyrus.roughnessMap} roughness={0.88} metalness={0} castShadow={castShadow} />
-      <InstancedCylinders
-        transforms={positions.flatMap(([x, , z], basket) => Array.from({ length: 7 }, (_, index) => {
-          const angle = index * 2.4 + basket;
-          return {
-            position: [x + Math.sin(angle) * 0.24, 0.83 + (index % 3) * 0.05, z + Math.cos(angle) * 0.24] as [number, number, number],
-            scale: [0.045, 1.0, 0.045] as [number, number, number]
-          };
-        }))}
-        color="#d0b275"
-        normalMap={maps.papyrus.normalMap}
-        roughnessMap={maps.papyrus.roughnessMap}
-        roughness={0.92}
-        metalness={0}
-        castShadow={castShadow}
-      />
     </group>
   );
 }

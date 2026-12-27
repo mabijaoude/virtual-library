@@ -3,8 +3,8 @@ import { useTexture } from "@react-three/drei";
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { RoomClock } from "./roomTime";
-import { cypressWind, gardenShade } from "./gardenBreeze";
-import { InstancedBoxes, InstancedCylinders } from "./shared";
+import { bark, carvedStone, cypressWind, gardenShade, hedgerow, urnFinish } from "./gardenBreeze";
+import { InstancedBoxes } from "./shared";
 import { buildCypresses, buildGardenTerrace, gardenPart, RENAISSANCE_GARDEN, type GardenPart } from "./renaissanceGardenDesign";
 import type { ResolvedQuality } from "./types";
 
@@ -41,7 +41,12 @@ export function RenaissanceInstances({ parts, children, name }: { parts: GardenP
 }
 
 const BALUSTER_PROFILE = [[0.16, 0], [0.16, 0.1], [0.095, 0.14], [0.07, 0.3], [0.135, 0.5], [0.13, 0.65], [0.06, 0.81], [0.065, 0.91], [0.15, 0.95], [0.15, 1]].map(([x, y]) => new THREE.Vector2(x, y));
-export const URN_PROFILE = [[0, 0], [0.24, 0], [0.24, 0.1], [0.12, 0.14], [0.09, 0.25], [0.2, 0.3], [0.34, 0.48], [0.38, 0.7], [0.3, 0.86], [0.29, 0.96], [0.36, 1], [0.36, 1.06], [0.28, 1.06], [0.25, 0.96], [0.22, 0.8], [0, 0.77]].map(([x, y]) => new THREE.Vector2(x, y));
+export const URN_PROFILE = [
+  [0,0], [.242,0], [.249,.042], [.242,.081], [.19,.11], [.14,.14], [.106,.204],
+  [.114,.247], [.204,.29], [.311,.414], [.362,.527], [.376,.622], [.36,.705],
+  [.307,.797], [.288,.862], [.309,.907], [.309,.965], [.353,.987], [.376,1.02],
+  [.349,1.06], [.295,1.059], [.279,1.037], [.235,.8], [0,.77]
+].map(([x, y]) => new THREE.Vector2(x, y));
 
 export function RenaissanceGarden({ quality, backplateUrl }: { quality: ResolvedQuality; backplateUrl: string }) {
   const clock = useContext(RoomClock);
@@ -65,10 +70,13 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
   useEffect(() => () => needles.dispose(), [needles]);
   const layout = useMemo(buildGardenTerrace, []);
   const trees = useMemo(buildCypresses, []);
-  const trunks = useMemo(() => trees.map((tree) => gardenPart(tree.x, 0.22, tree.z, 0.12, 1.72, 0.12)), [trees]);
-  const foliage = useMemo(() => trees.map((tree) => gardenPart(tree.x, 0.45, tree.z, tree.radius, tree.height, tree.radius)), [trees]);
+  const trunks = useMemo(() => trees.map((tree) => gardenPart(tree.x, 0.22, tree.z, 0.099, 1.72, 0.099)), [trees]);
+  const foliage = useMemo(() => trees.map((tree,i) => ({
+    ...gardenPart(tree.x, .285, tree.z, tree.radius, tree.height, tree.radius * (.906 + .075 * Math.sin(9.2*i))),
+    rotation: [0, .32 * Math.sin(28.7 * i) + i * 1.553, 0] as [number, number, number]
+  })), [trees]);
   const hedge = useMemo(() => [-7.1, 7.1].flatMap((x) => [-28.5, -36.5].flatMap((z) =>
-    Array.from({ length: 12 }, (_, i) => gardenPart(x + ((i % 6) - 2.5) * 1.04, 0.07, z + (i < 6 ? -1.65 : 1.65), 0.79, 0.47, 0.68))
+    Array.from({ length: 8 }, (_, i) => gardenPart(x + ((i % 4) - 1.5) * 1.55, 0.097, z + (i < 4 ? -1.65 : 1.65), 1.12, .543 + .078 * Math.sin(i * 7.4 + x + z), .71))
   )), []);
   const vessels = useMemo(() => [-4.1, 4.1].map((x) => gardenPart(x, -0.18, -15, 0.82, 0.82, 0.82)), []);
   const contacts = useMemo(() => [
@@ -89,8 +97,8 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
     </RenaissanceInstances>
     <InstancedBoxes transforms={layout.stone} color="#b1a58b" {...maps} normalScale={0.14} roughness={0.76} castShadow={false} />
     <RenaissanceInstances parts={layout.balusters} name="Garden balustrade spindles">
-      <latheGeometry args={[BALUSTER_PROFILE, quality === "lite" ? 10 : 16]} />
-      <meshStandardMaterial color="#ccbea2" {...maps} roughness={0.73} normalScale={new THREE.Vector2(0.1, 0.1)} />
+      <latheGeometry args={[BALUSTER_PROFILE, quality === "lite" ? 10 : 14]} />
+      <meshStandardMaterial color="#d6c9aa" {...maps} roughness={0.73} onBeforeCompile={carvedStone} customProgramCacheKey={() => "stone-turning"} normalScale={new THREE.Vector2(0.1, 0.1)} />
     </RenaissanceInstances>
     <InstancedBoxes transforms={layout.beds} color="#666346" roughness={1} castShadow={false} />
     <mesh name="Rolling garden ground" position={[0, -0.61, -50]}>
@@ -98,18 +106,21 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
       <meshBasicMaterial map={backdrop} color="#eee5cf" fog={false} />
     </mesh>
     <InstancedBoxes transforms={[gardenPart(0, -0.55, -38, 5.8, 0.16, 29)]} color="#b7a17c" roughness={1} castShadow={false} />
-    <InstancedCylinders transforms={trunks} color="#62563b" roughness={1} metalness={0} castShadow={false} />
+    <RenaissanceInstances parts={trunks} name="Ribbed cypress bark">
+      <cylinderGeometry args={[1, 1, 1, 16]} />
+      <meshStandardMaterial color="#776147" roughness={.98} onBeforeCompile={bark} customProgramCacheKey={() => "bark"} />
+    </RenaissanceInstances>
     <RenaissanceInstances parts={foliage} name="Cypress grove">
       <CypressGeometry />
-      <meshBasicMaterial map={needles} color="#a7b698" onBeforeCompile={wind} alphaTest={0.44} side={THREE.DoubleSide} vertexColors fog={false} />
+      <meshBasicMaterial map={needles} color="#d1dbd6" onBeforeCompile={wind} alphaTest={0.35} side={THREE.DoubleSide} vertexColors fog={false} />
     </RenaissanceInstances>
     <RenaissanceInstances parts={hedge} name="Formal garden planting">
       <icosahedronGeometry args={[1, 1]} />
-      <meshStandardMaterial color="#63704b" roughness={1} />
+      <meshStandardMaterial color="#56693f" roughness={1} onBeforeCompile={hedgerow} customProgramCacheKey={() => "boxwood"} />
     </RenaissanceInstances>
     <RenaissanceInstances parts={vessels} name="Terracotta garden vessels">
-      <latheGeometry args={[URN_PROFILE, 20]} />
-      <meshStandardMaterial color="#a67452" roughness={0.9} />
+      <latheGeometry args={[URN_PROFILE, 26]} />
+      <meshStandardMaterial color="#c5815c" roughness={.85} onBeforeCompile={urnFinish} customProgramCacheKey={() => "urn"} />
     </RenaissanceInstances>
     <RenaissanceInstances parts={contacts} name="Soft terrace contact shading">
       <planeGeometry />
@@ -136,41 +147,58 @@ export function RenaissanceGarden({ quality, backplateUrl }: { quality: Resolved
   </group>;
 }
 
-// Crossed needle sprays give the cypresses a broken, leafy silhouette. Alpha
-// testing keeps ordinary depth writes; this is one shared draw for eight trees.
+// One instanced mesh. A shaded interior closes up the crown at a distance.
+// Branches spiral upwards in uneven whorls, with the smaller sprays at the
+// perimeter catching more light. Each grove instance has its own orientation.
 export function createCypressGeometry() {
   const positions: number[] = [], uvs: number[] = [], colors: number[] = [], indices: number[] = [];
-  for (let row = 0; row < 18; row++) {
-    const y = 0.055 + row / 17 * 0.935;
-    const crown = Math.pow(Math.sin(Math.PI * Math.pow(y, 0.62)), 0.56);
-    for (let spray = 0; spray < 7; spray++) {
-      const variation = Math.sin(row * 37.58 + spray * 22.13);
-      const angle = spray * Math.PI / 3 + row * 2.399 + variation * .28;
-      const radius = spray === 6 ? 0 : crown * (.577 + .115 * variation);
-      const cx = Math.cos(angle) * radius, cz = Math.sin(angle) * radius;
-      const width = crown * (.814 + Math.sin(row * 17 + spray) * .118);
-      const height = Math.min(.182 + .034 * variation, 2 * Math.min(y, 1 - y));
-      const taper = .78 - .43 * THREE.MathUtils.smoothstep(y, .74, .98);
-      const shade = .69 + .32 * y + .17 * variation - .28 * Math.cos(angle);
-      const warm = .074 * (1. - Math.cos(angle));
-      for (let cross = 0; cross < 2; cross++) {
-        const a = angle + cross * Math.PI / 2;
-        const dx = Math.cos(a) * width / 2, dz = Math.sin(a) * width / 2;
-        const lean = Math.sin(row * 19 + spray * 31 + cross) * crown * .247;
-        const leanX = Math.cos(a + 0.7) * lean, leanZ = Math.sin(a + 0.7) * lean;
-        const offset = positions.length / 3;
-        const tilt = .037 * crown * Math.sin(row * 4.75 + spray * 3.11);
-        positions.push(cx - dx, y - height / 2, cz - dz, cx + dx, y - height / 2, cz + dz,
-          cx + dx * taper + leanX, y + height / 2 + tilt, cz + dz * taper + leanZ,
-          cx - dx * taper + leanX, y + height / 2 - tilt, cz - dz * taper + leanZ);
-        uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
-        for (let vertex = 0; vertex < 4; vertex++) {
-          const value = shade * (vertex < 2 ? .85 : 1.12);
-          colors.push(value + warm, value, value * 1.18);
-        }
-        indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
-      }
+  const vertex = (a: number, r: number, y: number, u: number, v: number, tone: number, warmth = 0) => {
+    const bend = .074 * y * y;
+    positions.push(Math.cos(a) * r + bend, y, Math.sin(a) * r - .06 * Math.sin(4 * y));
+    uvs.push(u, v);
+    colors.push(tone * (.84 + warmth), tone, tone * (1.12 - warmth));
+  };
+  const crown = (h: number) => {
+    const y = THREE.MathUtils.clamp(h, .001, .9999);
+    return Math.pow(Math.sin(Math.PI * y ** .59), .75) * (.98 + .062 * Math.sin(y * 15));
+  };
+  const flank = (a: number, y: number) =>
+    .06 * Math.sin(a * 5 + 4 * y) + .057 * Math.sin(a * 12 - 2.5 * y) + .043 * Math.cos(a * 3 - 19 * y);
+  const segments = 11;
+  for (let row = 0; row <= 10; row++) {
+    const y = .006 + row * .0976;
+    for (let i = 0; i < segments; i++) {
+      const a = i * 2 * Math.PI / segments;
+      const r = crown(y) * (.726 + flank(a, y));
+      // UVs above one select the shaded interior in cypressWind.
+      vertex(a, r, y, 2, .22, .52 + .143 * y - .12 * Math.cos(a));
+      if (!row) continue;
+      const k = row * segments + i, n = row * segments + (i + 1) % segments;
+      indices.push(k - segments, k, n, k - segments, n, n - segments);
     }
+  }
+  const random = seeded(721);
+  for (let i = 0; i < 295; i++) {
+    const a = i * 2.399963 + .26 * random();
+    const foot = .002 + (i + random()) / 295 * .923;
+    const h = Math.min(.071 + random() * .095, .992 - foot);
+    const shoulder = foot + .42 * h;
+    const girth = crown(shoulder);
+    const relief = flank(a, shoulder);
+    const radius = crown(foot) * (.59 + .077 * random() + flank(a, foot));
+    const size = (.197 + .126 * random()) * Math.min(1.5, .82 / girth);
+    const tilt = (random() - .5) * .3;
+    const edge = (random() - .5) * .105;
+    const light = .53 + .235 * shoulder - .22 * Math.cos(a + .17) + 1.18 * relief + .29 * random();
+    const warm = .042 - .12 * Math.cos(a);
+    const k = positions.length / 3;
+    const tipRadius = crown(foot + h) * (.91 + .92 * relief + .163 * random());
+    const direction = random() > .5 ? 1 : 0;
+    vertex(a - size, radius * (1 - edge), foot, direction, .038, light * .53, warm);
+    vertex(a + size, radius * (1 + edge), foot, 1 - direction, .038, light * .62, warm);
+    vertex(a - size * .74 + tilt, tipRadius, foot + h, direction, 1, light * 1.16, warm + .08);
+    vertex(a + size * .74 + tilt, tipRadius, foot + h * .96, 1 - direction, 1, light * 1.27, warm + .08);
+    indices.push(k, k + 2, k + 1, k + 2, k + 3, k + 1);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -181,35 +209,52 @@ export function createCypressGeometry() {
   return geometry;
 }
 
-// A tiny deterministic needle mask costs no request or downloaded texture.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+// A speckled, forked spray with a woody rachis and side shoots. Draw it
+// once in local texture memory. Its full RGBA base level is 60 KiB.
 export function createCypressNeedleTexture() {
-  const width = 64, height = 128;
+  const width = 96, height = 160;
   const pixels = new Uint8Array(width * height * 4);
+  const random = seeded(3829);
   const stroke = (ax: number, ay: number, bx: number, by: number, radius: number, tone: number) => {
     const dx = bx - ax, dy = by - ay, lengthSq = dx * dx + dy * dy;
     for (let y = Math.max(0, Math.floor(Math.min(ay, by) - radius)); y < Math.min(height, Math.ceil(Math.max(ay, by) + radius)); y++) {
       for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - radius)); x < Math.min(width, Math.ceil(Math.max(ax, bx) + radius)); x++) {
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / Math.max(0.001, lengthSq)));
         const distance = Math.hypot(x - ax - t * dx, y - ay - t * dy);
-        const alpha = Math.min(1, Math.max(0, radius + 0.5 - distance));
+        const alpha = Math.min(1, Math.max(0, radius * (1.16 - .64*t) + .55 - distance));
         const index = (y * width + x) * 4;
-        if (alpha * 255 <= pixels[index + 3]) continue;
-        const grain = Math.sin(x * 49 + y * 31) * 9;
-        pixels.set([tone * 0.79 + grain, tone + grain, tone * 0.55 + grain, alpha * 255], index);
+        if (alpha * 255 < pixels[index + 3]) continue;
+        const value = tone * (.81 + .3*t + .27*(random() - .5));
+        pixels[index] = .77 * value;
+        pixels[index + 1] = value;
+        pixels[index + 2] = .53 * value;
+        pixels[index + 3] = alpha * 255;
       }
     }
   };
-  stroke(32, 2, 32, 125, 1.35, 94);
-  for (let branch = 0; branch < 17; branch++) for (const side of [-1, 1]) {
-    const y = 8 + branch * 6.6;
-    const spread = 25 * (1 - branch / 21) + Math.sin(branch * 7) * 2;
-    const endX = 32 + side * spread, endY = y + 15;
-    stroke(32, y, endX, endY, 0.9, 101);
-    for (let leaf = 1; leaf <= 7; leaf++) {
-      const t = leaf / 8;
-      const x = 32 + side * spread * t, ly = y + 15 * t;
-      stroke(x, ly, x + side * 4, ly + 7, 1.25, 117 + (branch % 3) * 8);
-      stroke(x, ly, x + side * 5, ly - 2, 1.05, 105 + (branch % 4) * 7);
+  stroke(48, 0, 47, 155, 3.9, 112);
+  for (const sign of [-1, 1]) for (let branch = 0; branch < 22; branch++) {
+    const root = branch * 5.92 + random() * 6;
+    const dx = sign * (18 + random() * 18) * (1 - .65 * (root / 138) ** 2);
+    const rise = Math.min(154 - root, 15 + 24 * random());
+    stroke(48, root, 48 + dx, root + rise, 2, 97);
+    for (let k = 0; k < 10; k++) {
+      const t = (k + random()) * .099;
+      const x = 48 + dx * t, y = root + rise * t;
+      const side = k % 2 ? 1 : -.27;
+      const len = Math.min(158 - y, 5 + 14 * random());
+      const tip = x + side * sign * (4 + 7 * random());
+      const light = 77 + 61 * random() + 12 * t;
+      stroke(x, y, tip, y + len, 1.56, light);
+      stroke((x + tip) / 2, y + .46 * len, tip - 2 * sign, y + .88 * len, 1.38, light + 8);
     }
   }
   const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);

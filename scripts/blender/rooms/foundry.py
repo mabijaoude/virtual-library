@@ -24,6 +24,16 @@ CRANE = "#d87528"
 PURPLE = "#ff58a8"
 
 
+VALVE_LINES = (-7.866, -1.658)
+
+
+def valve_clearances(add_collider):
+    for side in (-1,1):
+        for i,z in enumerate(VALVE_LINES):
+            low,high = sorted((side*11.425,side*12.10))
+            add_collider(f"VALVE_{side}_{i}",(low,high,z-.26,z+.26))
+
+
 def furnish(w):
     metal = w.batch("Mill iron", 0.27, 0.48)
     rim = w.batch("Machined edges", 0.42, 0.33)
@@ -36,7 +46,9 @@ def furnish(w):
     floor = w.batch("Deck joints", 0.14, 0.67)
     yard = w.batch("Ironworks", 0.22, 0.76)
     shed(metal, rim, sky, furnace, fine)
-    yard_windows(metal, rim, warm, signal, alarm, fine)
+    brass = w.batch("Valve bronze", .554, .337, smooth=True)
+    ceramic = w.batch("Pressure dial enamel", .045, .46, glow=("#eec479",.184))
+    yard_windows(metal, rim, warm, brass, ceramic, fine)
     factory(yard, furnace, alarm, fine)
     hoist(metal, rim, warm, alarm, fine)
     register(metal, rim, warm, signal, alarm, furnace, fine)
@@ -105,7 +117,7 @@ def shed(metal, rim, sky, furnace, fine):
             )
 
 
-def yard_windows(metal, rim, warm, signal, alarm, fine):
+def yard_windows(metal, rim, warm, brass, ceramic, fine):
     for x in range(-10, 11):
         metal.box((x, 7.11, -10.233), (0.112 if x % 4 else 0.236, 1.987, 0.29), STEEL)
     for y in (6.132, 7.416, 8.041):
@@ -126,7 +138,7 @@ def yard_windows(metal, rim, warm, signal, alarm, fine):
                 if j == 0 or j == count:
                     rim.box((side * 12.024, 3.406, z), (0.25, 5.092, 0.136), BRONZE)
         # Bracketed mains, packing glands and six-spoke wheel valves.
-        for k, z in enumerate((-7.866, -1.957)):
+        for k, z in enumerate(VALVE_LINES):
             c = Vector((side * 11.823, 0, z))
             warm.lathe(c, [(0.112, 0.081), (0.112, 6.792)], CU, 16)
             for y in (0.112, 0.24, 2.113, 4.599, 5.76, 6.117, 6.711):
@@ -139,7 +151,7 @@ def yard_windows(metal, rim, warm, signal, alarm, fine):
                     c + UP * 6.932 - FRONT * 0.018,
                     c + UP * 7.05 - FRONT * 0.112,
                     c + UP * 7.095 - FRONT * 0.264,
-                    c + UP * 7.095 - FRONT * (5.91 if k else z + 10.276),
+                    c + UP * 7.095 - FRONT * (z + 7.866 if k else z + 10.276),
                 ],
                 0.11,
                 CU,
@@ -148,14 +160,52 @@ def yard_windows(metal, rim, warm, signal, alarm, fine):
             )
             y = 1.541 if k else 2.742
             stem = c + UP * y
-            metal.lathe(stem, [(0.162, -0.095), (0.162, 0.132), (0.081, 0.19), (0.047, 0.317)], IRON, 16, -out)
-            hub = stem - out * 0.322
-            light = signal if k else alarm
-            light.band(hub, 0.23, 0.039, 0.033, TEAL if k else PURPLE, 24, out)
+            hub = stem - out * .32
+            face = -out
+            # Cast body, opposed flange faces and the burnished spindle.
+            brass.lathe(stem,[(.124,-.111),(.147,-.082),(.17,-.037),(.171,.034),
+                        (.155,.089),(.14,.109),(.132,.138),(.103,.17),(.081,.188),
+                        (.058,.191),(.051,.251),(.028,.267),(.027,.319)],BRONZE,36,face)
+            for h,r,w in ((.09,.165,.025),(.131,.153,.029),(.222,.062,.043),(.27,.039,.018)):
+                brass.band(stem+face*h,r,w,.021,BRIGHT if h<.18 else GOLD,36,face)
+            for j in range(8):
+                a = tau*j/8
+                p = stem+face*.12+(UP*cos(a)+FRONT*sin(a))*.15
+                rim.lathe(p,[(.017,-.048),(.017,.039),(.013,.046)],STEEL,6,face)
+            # Rolled wheel, six swept spokes and a covered rim. Enamel
+            # glints at the outside edge without making the entire wheel glow.
+            shade = "#157e83" if k else "#922e32"
+            brass.lathe(hub,[(.23+.022*cos(j*tau/12),.023*sin(j*tau/12)) for j in range(12)],
+                        shade,48,face,True)
+            brass.band(hub+face*.021,.23,.009,.004,BUFF,48,face)
             for j in range(6):
-                edge = hub + (UP * cos(j * pi / 3) + FRONT * sin(j * pi / 3)) * 0.228
-                rim.beam(hub, edge, 0.025, 0.029, BRIGHT, out)
-            warm.lathe(hub, [(0.057, -0.054), (0.057, 0.045)], GOLD, 6, out)
+                a = j*tau/6
+                v = UP*cos(a)+FRONT*sin(a)
+                u = FRONT*cos(a)-UP*sin(a)
+                brass.tube([hub+v*.037,hub+v*.084+u*.016-face*.008,
+                            hub+v*.142+u*.023-face*.022,hub+v*.212+u*.012,
+                            hub+v*.232],.016,shade,face,10)
+                brass.lathe(hub+v*.23,[(.011,.02),(.014,.025),(.008,.031)],GOLD,12,face)
+            brass.lathe(hub,[(.049,-.054),(.061,-.034),(.062,.006),(.052,.021)],STEEL,28,face)
+            brass.band(hub+face*.018,.057,.01,.008,BRIGHT,28,face)
+            rim.lathe(hub,[(.042,.021),(.042,.049),(.034,.054)],GOLD,6,face)
+            brass.lathe(hub,[(.022,.053),(.021,.059),(.013,.061)],IRON,18,face)
+            # A calibrated dial sits above the valve on the same pipe.
+            gauge = c+UP*(y+.439)+face*.195
+            brass.lathe(gauge,[(.095,-.126),(.112,-.088),(.119,-.065),(.119,.019),
+                         (.114,.031),(.106,.033),(.099,.024),(.1,.009)],STEEL,40,face)
+            brass.band(gauge+face*.028,.108,.009,.009,GOLD,40,face)
+            ceramic.lathe(gauge,[(.102,.012),(.102,.018)],"#f2deb4",40,face)
+            for i in range(31):
+                a = (i/30-.5)*pi*1.48*side
+                v = UP*cos(a)+FRONT*sin(a)
+                rim.beam(gauge+face*.02+v*(.063 if i%5==0 else .079),
+                         gauge+face*.02+v*.091,.004,.002,IRON if i<25 else "#b02314",face)
+            v = UP*cos(.7-k)+FRONT*sin(.7-k)
+            rim.beam(gauge+face*.023+v*.073,gauge+face*.023-v*.021,.006,.003,"#a32419",face)
+            brass.lathe(gauge,[(.011,.019),(.01,.03)],IRON,16,face)
+            brass.band(c+UP*(y-.249),.115,.024,.043,GOLD,28)
+            brass.band(c+UP*(y+.192),.115,.024,.043,GOLD,28)
     for x in (-10.48, 10.48):
         metal.box((x, 4.13, -10.185), (0.312, 8.289, 0.327), STEEL)
         for y in (0.246, 2.5, 4.61, 6.13, 7.66):
@@ -172,12 +222,54 @@ def factory(yard, furnace, alarm, fine):
             z = i * 4.71 - 15.65 + rng.uniform(-1, 1)
             h = rng.uniform(3.48, 18.81)
             r = rng.uniform(0.823, 1.322)
-            yard.lathe((x, 0, z), [(r * 1.68, -7), (r, h - 1.06), (r * 1.12, h - 1), (r * 1.11, h)], IRON, 16)
-            for y in (h - 0.84, h - 1.28, h * 0.6, h * 0.32):
-                yard.band((x, y, z), r * (1.15 if y > h - 1.2 else 1.28), 0.139, 0.145, STEEL, 16)
-            alarm.box((x - side * r, h, z), (0.205, 0.19, 0.23), PURPLE)
-            for j in range(7):
-                fine.box((x - side * r * 1.39, h * 0.47 + j * 0.29, z), (0.1, 0.045, 0.485), GREEN)
+            # Riveted firebrick stack. Follow the actual taper at every
+            # level, keeping the ladder, hoops and landing tied into it.
+            def radius(height, radius=r, top=h):
+                return radius*(1+.68*(top-1.06-height)/(top+5.94))
+            yard.lathe((x,0,z),[(r*1.68,-7),(r,h-1.06),(r*1.12,h-1.0),
+                       (r*1.11,h-.11),(r*1.11,h),(r*.923,h),(r*.91,h-1.51)],"#51403b",28)
+            for y in (h-.942,h-.16,h-1.21,h*.6,h*.32):
+                width = r*1.13 if y>h-1.06 else radius(y)
+                yard.band((x,y,z),width+.026,.093,.115,STEEL,28)
+            # Service access on the side seen through each of the windows.
+            if i%2 or h>9:
+                rim = h-1.86
+                reach = radius(rim)+.756
+                # Leave a hatch at the top of the ladder. Continue the
+                # outside guard past it, with a handhold on each stile.
+                deck = []
+                for k in range(39):
+                    a = .283+(tau-.566)*k/38
+                    deck.append(Vector((x-side*(reach-.4)*cos(a),rim,z+(reach-.4)*sin(a))))
+                yard.rail(deck,.87,.145,STEEL,UP)
+                yard.beam((x-side*(reach-.058),rim,z-.591),
+                          (x-side*(reach-.058),rim,z+.591),.154,.145,STEEL,UP)
+                for high in (.49,.963):
+                    yard.band((x,rim+high,z),reach,.052,.052,"#b7843c",28)
+                for j in range(16):
+                    v = Vector((cos(j*tau/16),0,sin(j*tau/16)))
+                    p = Vector((x,rim,z))+v*reach
+                    yard.beam(p,p+UP*.964,.072,.07,STEEL)
+                    if j%2==0 and abs(v.z)>.1:
+                        yard.beam(p,p-v*.819-UP*.79,.092,.085,STEEL)
+                def rung(y):
+                    return Vector((x-side*(radius(y)+.285),y,z))
+                for flank in (-.286,.286):
+                    yard.beam(rung(-6.8)+FRONT*flank,rung(rim+.76)+FRONT*flank,.047,.05,STEEL)
+                for j in range(int((rim+6.8)/.36)):
+                    p = rung(rim-.18-.36*j)
+                    yard.beam(p-FRONT*.29,p+FRONT*.29,.034,.042,"#927657")
+                    if j%6==0:
+                        for flank in (-.28,.28):
+                            a = p+FRONT*flank
+                            yard.beam(a,a+RIGHT*side*.37,.051,.054,STEEL)
+                for j in range(6):
+                    a = tau*j/6
+                    v = Vector((cos(a),0,sin(a)))
+                    fine.box(Vector((x,rim-.11,z))+v*(reach-.29),(.093,.186,.081),BRONZE)
+            beacon = Vector((x-side*r*1.026,h,z))
+            yard.lathe(beacon,[(.151,-.035),(.151,.025),(.102,.055)],STEEL,16)
+            alarm.lathe(beacon,[(.097,.048),(.097,.142),(.061,.189),(.023,.205)],PURPLE,12)
         for d in (16.17, 19.53):
             y = 0.22 if d < 19 else 4.64
             yard.box((side * d, y - 0.163, 0), (1.508, 0.321, 45.07), IRON)
@@ -460,12 +552,12 @@ def rolling_mill(w):
 
 def pressure_house(w):
     """Condensate vents just beyond the upper catwalk, clear of both roads."""
-    jacket = w.batch("Copper separators", .37, .49)
+    jacket = w.batch("Copper separators", .37, .49, smooth=True)
     thimble = w.batch("Valve portholes", .13, .28, glow=("#ff7b32", 1.52))
     for x, z in ((-21.52, 5.86), (-21.52, -1.08), (21.52, .74)):
         center = Vector((x, 0, z))
         jacket.lathe(center, [(1.03, -6.18), (1.03, .788), (.951, 1.08), (.782, 1.31),
-                              (.549, 1.502), (.28, 1.582), (.218, 1.666), (.218, 2.57)], BRONZE, 24)
+                              (.549, 1.502), (.28, 1.582), (.218, 1.666), (.218, 2.57), (.167,2.57), (.167,2.23)], BRONZE, 36)
         for y in (-3.75, -1.52, -.271, .61, .73):
             jacket.band(center + UP*y, 1.04, .095, .113, STEEL, 24)
         for y in (1.713, 2.241, 2.527):
@@ -476,4 +568,30 @@ def pressure_house(w):
             n = Vector((cos(a),0,sin(a)))
             c = center + UP*.184 + n*1.032
             jacket.lathe(c, [(.176,-.057), (.168,.113)], IRON, 12, n)
-            thimble.lathe(c, [(.132,.103), (.122,.13)], GOLD, 12, n)
+            thimble.lathe(c, [(.132,.103), (.122,.13)], GOLD, 24, n)
+            jacket.band(c+n*.103,.152,.023,.037,BRONZE,20,n)
+            for j in range(5):
+                a = j*tau/5
+                edge = c+n*.117+(UP*cos(a)+n.cross(UP)*sin(a))*.153
+                jacket.lathe(edge,[(.014,-.009),(.015,.017)],BRIGHT,6,n)
+        # Curved supply pipes and a vertical sight glass. The valve
+        # mouth above stays centred on the animated condensate plume.
+        inward = RIGHT if x<0 else -RIGHT
+        for side in (-1,1):
+            d = FRONT*side
+            pipe = [center + d*r + UP*y for r,y in ((.78,.96),(1.18,.96),
+                    (1.31,.938),(1.416,.89),(1.487,.789),(1.514,.646),(1.514,-4.7))]
+            jacket.tube(pipe,.108,CU,inward,14)
+            for y in (-3.4,-1.3,.12,.56):
+                jacket.band(center+d*1.514+UP*y,.131,.069,.078,STEEL,18)
+            jacket.band(center+d*1.11+UP*.96,.149,.082,.079,BRIGHT,16,d)
+        for j in range(8):
+            v = Vector((cos(tau*j/8),0,sin(tau*j/8)))
+            jacket.tube([center+v*r+UP*h for r,h in
+                         ((1.024,.739),(.948,1.08),(.782,1.31),(.549,1.502),(.274,1.581))],
+                        .021,GOLD,v.cross(UP),7)
+        for h in (-.991,-.343):
+            jacket.lathe(center+UP*h,[(.083,.984),(.083,1.182)],STEEL,12,inward)
+        thimble.lathe(center+inward*1.149,[(.031,-.99),(.031,-.347)],GOLD,12)
+        for h,r in ((1.675,.224),(2.516,.284),(2.56,.238)):
+            jacket.band(center+UP*h,r,.042,.029,BRIGHT,28)

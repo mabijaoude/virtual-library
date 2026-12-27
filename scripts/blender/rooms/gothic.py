@@ -146,7 +146,8 @@ def furnish(w):
             for y, r in ((0.372, 0.52), (6.293, 0.538), (6.696, 0.638)):
                 brass.band((x, y, z), r, 0.079, 0.043, BRASS, 24)
     rose(web, ribs, brass, deep)
-    nave(ribs, brass, deep)
+    stand = w.batch("Chased candle stands", .638, .368, smooth=True)
+    nave(ribs, brass, deep, stand)
     scriptorium(w)
 
 
@@ -219,7 +220,7 @@ def rose(web, ribs, brass, deep):
         ribs.band((0.519 * cos(a), 6.586 + 0.519 * sin(a), 12.705), 0.318, 0.055, 0.112, ASH, 20, FRONT)
 
 
-def nave(ribs, brass, deep):
+def nave(ribs, brass, deep, stand):
     # Dark iron suspension from the actual centre rib to the candle wheel.
     brass.lathe(
         (0, 0, 0),
@@ -247,22 +248,27 @@ def nave(ribs, brass, deep):
     for side in (-1, 1):
         for z in (-7.2, 0, 7.2):
             x = side * 3.14
-            brass.lathe(
-                (x, 0, z),
-                [
-                    (0.162, 0.073),
-                    (0.147, 0.137),
-                    (0.099, 0.199),
-                    (0.061, 0.298),
-                    (0.05, 0.959),
-                    (0.084, 1.126),
-                    (0.051, 1.182),
-                    (0.12, 1.382),
-                ],
-                BRASS,
-                12,
-            )
-            deep.band((x, 1.36, z), 0.13, 0.027, 0.072, GILT, 20)
+            foot = Vector((x,0,z))
+            stand.lathe(foot,[
+                (.165,.068),(.171,.082),(.167,.091),(.158,.097),(.145,.102),(.143,.117),
+                (.133,.139),(.113,.156),(.092,.164),(.086,.181),(.087,.197),(.098,.212),
+                (.092,.23),(.07,.268),(.063,.293),(.065,.317),(.054,.342),(.049,.923),
+                (.056,.969),(.073,.991),(.071,1.01),(.052,1.035),(.055,1.064),
+                (.078,1.08),(.087,1.104),(.089,1.128),(.081,1.149),(.058,1.166),
+                (.054,1.18),(.069,1.197),(.066,1.222),(.055,1.237),(.061,1.279),
+                (.078,1.324),(.106,1.354),(.134,1.376),(.139,1.399)],BRASS,32)
+            for h,r in ((.092,.169),(.183,.089),(.219,.097),(.328,.062),
+                        (.991,.071),(1.116,.09),(1.201,.068),(1.346,.102),(1.391,.141)):
+                stand.band(foot+UP*h,r,.008,.009,GILT,32)
+            for k in range(10):
+                a = k*tau/10
+                n = RIGHT*cos(a)+FRONT*sin(a)
+                stand.tube([foot+UP*h+n*r for h,r in ((1.208,.065),(1.247,.058),
+                            (1.287,.066),(1.327,.084),(1.362,.118),(1.375,.13))],
+                            .005,GILT,n.cross(UP),6)
+                stand.lathe(foot+UP*1.116+n*.086,
+                            [(.01,-.004),(.012,.003),(.009,.01),(.005,.014)],RUBY,8,n)
+            deep.band((x,1.398,z),.141,.008,.004,GILT,32)
         for x in (1.351, 1.476):
             brass.box((side * x, 0.027, 0.8), (0.031, 0.004, 22.972), BRASS)
         for k in range(-17, 21):
@@ -383,15 +389,12 @@ def scriptorium(w):
                   ((.014,-.346),(.129 if s==1 else .076,0),(.014,.346))]
             stroke(illumination,path,RUBY if s==1 else BLUE,.006,.009)
         illumination.lathe(leaf(cx,-.034,.013),[(.024,-.009),(.022,0),(.007,.005)],BRASS,16,normal)
-        for d in (-.224,.154,.189,.224,.259):
-            for i in range(5):
-                x=cx-.154+i*.065+.002*sin(i*631.+d*365.)
-                stroke(illumination,[(x,d),(x+.044+.009*sin(23*d+i),d)],RUBY if d<0 else ink,.0024+.001*sin(x*217))
-                for k in range(5):
-                    phase = i*62 + k*51 + d*314
-                    u=x+(.009+.0018*sin(23*d+i))*k+.002*cos(phase)
-                    stroke(fine,[(u,d-.007+.005*sin(phase)),(u+.003+.003*cos(phase),d+.003+.003*sin(phase+2.1))],
-                           ink,.004+.0014*cos(phase))
+        # Leave the heading and calendar clear for the ink layer.
+        for d in (-.198,.134):
+            for side in (-1,1):
+                stroke(illumination,[(cx+.088*side,d),(cx+.155*side,d)],BRASS,.0027)
+                stroke(illumination,[(cx+.149*side,d-.008),(cx+.159*side,d),
+                                     (cx+.149*side,d+.008)],RUBY,.0041)
     # A ribbon marks the gutter and folds over the ledge.
     page.rail([top(0,h,d) for h,d in ((.118,-.266),(.12,.346),(.124,.392),(.134,.461),(.096,.49),
                 (-.064,.52),(-.154,.56))],.027,.005,RUBY,normal)
@@ -410,22 +413,44 @@ def scriptorium(w):
     # A curved retaining chain rests on the slope rather than entering the pages.
     brass.band(top(-.648,.127,.17),.03,.009,.01,BRASS,16,down)
 
-    standards = w.batch("Wax and torch fittings", .162, .55)
+    standards = w.batch("Wax and torch fittings", .548, .287, smooth=True)
+    wax = w.batch("Pooled beeswax", .001, .638, smooth=True)
     for x in (-3.14,3.14):
         for z in (-7.2,0,7.2):
             foot = Vector((x,0,z))
-            # The iron bases formerly ended 27 mm above the stone.
-            brass.lathe(foot,[(.191,.0),(.199,.021),(.199,.033)],bronze,20)
-            standards.lathe(foot,[(.124,1.405),(.147,1.431),(.137,1.449),(.08,1.443),
-                                     (.059,1.46),(.048,1.493)],BRASS,20)
-            standards.lathe(foot,[(.046,1.594),(.049,1.613),(.041,1.629),(.026,1.619),(.007,1.621)],"#fff0c3",18)
-            standards.tube([foot+UP*1.62,foot+UP*1.647,foot+UP*1.657+FRONT*.007],.005,"#322320",RIGHT,8)
+            standards.lathe(foot,[(.19,.0),(.199,.012),(.199,.028),(.19,.039)],bronze,32)
+            # Scalloped drip pan around the old iron cup. The irregular
+            # upper surface and runnels belong to the wax alone.
+            standards.lathe(foot,[(.123,1.388),(.134,1.393),(.14,1.401),
+                            (.148,1.42),(.16,1.436),(.163,1.449),(.159,1.458),
+                            (.152,1.459),(.143,1.447),(.123,1.442),(.069,1.442),
+                            (.061,1.46),(.065,1.465),(.062,1.475),(.056,1.48),
+                            (.058,1.489),(.056,1.495),(.05,1.496)],BRASS,44)
+            for h,r in ((1.418,.15),(1.453,.162),(1.467,.066),(1.49,.058)):
+                standards.band(foot+UP*h,r,.005,.004,GILT,40)
+            rings = []
+            for r,h,b in ((.046,1.478,0),(.048,1.562,0),(.048,1.609,.17),
+                          (.05,1.628,.81),(.047,1.635,1),(.041,1.636,.96),
+                          (.033,1.629,.38),(.029,1.623,.07),(.011,1.622,0)):
+                ring = []
+                for j in range(40):
+                    a = j*tau/40
+                    tilt = .006*sin(a*4+x)+.004*sin(7*a+z)+.002*sin(2*a)
+                    ring.append(foot+Vector((r*cos(a),h+b*tilt,r*sin(a))))
+                rings.append(ring)
+            wax.loft(rings,"#ffe6b8")
+            standards.tube([foot+UP*1.621,foot+UP*1.647,foot+UP*1.657+FRONT*.007],.0044,"#322320",RIGHT,8)
+            for j in range(8):
+                a = j*2.4+x-z
+                n = RIGHT*cos(a)+FRONT*sin(a)
+                width = .005+.002*sin(j*2)
+                height = 1.547+.046*sin(7.12*a+z)
+                wax.lathe(foot+.047*n,[(width*.34,height-.005),(width,height),
+                    (width*1.26,height+.006),(width*.78,height+.016),
+                    (width*.9,1.611),(width*1.16,1.62),(width*.42,1.625)],"#efd39b",10)
             for j in range(4):
-                a=j*1.81+x-z
-                p=foot+.044*Vector((cos(a),0,sin(a)))
-                standards.lathe(p,[(.004,1.55+.034*sin(a)),(.009,1.602),(.01,1.617)],"#ead8b6",9)
                 standards.lathe(foot+.171*Vector((cos(j*pi/2),0,sin(j*pi/2))),
-                                [(.012,.072),(.013,.088),(.006,.099)],GILT,8)
+                                [(.012,.072),(.013,.088),(.006,.099)],GILT,10)
 
     # The pair of wrought gates share a centre stop. Their small latches
     # and strap plates attach to the vertical bars above the timber base.

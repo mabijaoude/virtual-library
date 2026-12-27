@@ -164,7 +164,14 @@ describe("library worlds", () => {
     expect(renaissance.bays[0].position).toEqual([-9.35, 0, -7.4]);
 
     const foundry = getWorld("foundry");
-    expect(foundry.obstacles).toHaveLength(3);
+    // The register, two relay cabinets and four projecting valve wheels.
+    expect(foundry.obstacles).toHaveLength(7);
+    const valves = foundry.obstacles.filter(b => b.minX >= 11.4 || b.maxX <= -11.4);
+    expect(valves).toHaveLength(4);
+    for (const valve of valves) {
+      expect(valve.maxX - valve.minX).toBeLessThan(.7);
+      expect(valve.maxZ - valve.minZ).toBeLessThan(.54);
+    }
     expect(foundry.obstacles[0]).toEqual({ minX: -2.25, maxX: 2.25, minZ: 2.65, maxZ: 4.1 });
     const [x, , z] = foundry.spawn.position;
     expect(foundry.spawn.yaw).toBeCloseTo(Math.atan2(x, z - 3.35), 1);

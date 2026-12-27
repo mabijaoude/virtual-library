@@ -4,6 +4,7 @@ from math import cos, pi, sin, tau
 from random import Random
 
 from atelier import FRONT, RIGHT, UP, Vector
+from rooms.botany import grape_cluster, grape_leaf, lavender, planting_pits, roses
 
 SERENA = "#858987"
 LIMESTONE = "#d4c49d"
@@ -28,7 +29,8 @@ def furnish(w):
     floor(paving)
     arcade(stone, trim, glaze, fine, stucco)
     portal(stone, trim, glaze, stucco)
-    terrace(w)
+    lavender(w)
+    planting_pits(w)
     pergolas(w)
     butterflies(w)
 
@@ -280,77 +282,17 @@ def portal(stone, trim, glaze, stucco):
         stucco.box((0, y, -10.587), (10.647, h, d), c)
 
 
-def terrace(w):
-    # Blooming lavender at the far edge of the sill; nothing in the walking lane.
-    plants = w.batch("Terrace lavender", 0.012, 0.83)
-    detail = w.batch("Lavender florets", 0.01, 0.78, detail=True)
-    rng = Random(1474)
-    for side in (-1, 1):
-        origin = Vector((side * 4.453, 1.119, -10.89))
-        plants.lathe(
-            origin,
-            [
-                (0.203, 0),
-                (0.212, 0.046),
-                (0.24, 0.084),
-                (0.31, 0.271),
-                (0.277, 0.443),
-                (0.338, 0.457),
-                (0.338, 0.517),
-                (0.287, 0.517),
-                (0.26, 0.414),
-                (0.193, 0.185),
-            ],
-            "#bd6546",
-            28,
-        )
-        plants.band(origin + UP * 0.456, 0.322, 0.04, 0.033, LIMESTONE, 28)
-        for j in range(34):
-            a = j * tau * 0.382
-            out = Vector((cos(a), 0, sin(a)))
-            cross = Vector((-sin(a), 0, cos(a)))
-            p = origin + out * rng.uniform(0.04, 0.222) + UP * 0.366
-            q = p + UP * rng.uniform(0.274, 0.641) + out * rng.uniform(0.039, 0.263)
-            plants.beam(p, q, 0.014, 0.013, "#547348")
-            for s in (-1, 1):
-                center = p.lerp(q, 0.24)
-                point = p.lerp(q, 0.75) + cross * 0.188 * s
-                middle = center.lerp(point, 0.51) + UP * 0.052
-                plants.prism(
-                    [center, middle - out * 0.041, point, middle + out * 0.041],
-                    UP * 0.013,
-                    "#7b9357" if j % 3 else "#597451",
-                )
-            plants.lathe(
-                q,
-                [(0.017, -0.033), (0.029, 0.046), (0.006, 0.133)],
-                "#836aa9" if j % 3 else "#997bc4",
-                6,
-                q - p,
-            )
-            detail.lathe(q + out * 0.021, [(0.018, -0.002), (0.009, 0.082)], "#b8a4cc", 6, q - p)
-
-
 def pergolas(w):
     """Twin grape walks behind the cypresses. Leave the long garden axis open."""
     frame = w.batch("Chestnut pergolas", rough=0.82)
-    foliage = w.batch("Grapevine canopy", rough=0.9)
-    fruit = w.batch("Late summer fruit", rough=0.64, detail=True)
-    roses = w.batch("Damask roses", rough=0.84)
+    foliage = w.batch("Grapevine canopy", rough=0.9, smooth=True)
+    fruit = w.batch("Late summer fruit", rough=0.64, detail=True, smooth=True)
+    blooms = w.batch("Damask roses", rough=0.84, smooth=True)
     brass = w.batch("Loggia door rosettes", 0.63, 0.41)
     rng = Random(407)
     timber = ["#795133", "#795334", "#724728", "#895f39"]
-    greens = ["#64803b", "#606e29", "#789036", "#556731", "#a3a64a", "#89903b"]
+    greens = ["#6a953e", "#547833", "#709643", "#4c7034", "#a5ba43", "#90ab39"]
     soil = -0.18
-    # A folded blade with a small central keel, in a vertical or oblique plane.
-    def blade(batch, p, d, side, size, pigment):
-        point = p + d * size
-        mid = p.lerp(point, 0.46)
-        wing = side * (size * 0.43)
-        normal = d.cross(side).normalized() * (size * 0.16)
-        batch.add([p, mid + wing, point, mid - wing, mid + normal, mid - normal * 0.16],
-                  [(0,1,4), (1,2,4), (2,3,4), (3,0,4), (1,0,5), (2,1,5), (3,2,5), (0,3,5)], pigment)
-
     for sign in (-1, 1):
         for z in (-19.2, -20.96):
             frame.box((sign * 6.5, 2.448, z), (6.93, 0.2, 0.18), "#634027")
@@ -369,10 +311,10 @@ def pergolas(w):
                 path = [center + UP * (t * 2.93) + Vector((.177*cos(t*8.9),0,.169*sin(t*8.9))) for t in [k/14 for k in range(15)]]
                 frame.tube(path, 0.042, "#503822", FRONT, 6)
                 for i in range(4, 14):
-                    for k in range(4):
+                    for k in range(3):
                         a = rng.uniform(0,tau)
-                        d = Vector((cos(a),rng.uniform(-.43,.69),sin(a))).normalized()
-                        blade(foliage, path[i], d, d.cross(UP).normalized(), rng.uniform(.14,.368), rng.choice(greens))
+                        d = Vector((cos(a),rng.uniform(-.76,.39),sin(a))).normalized()
+                        grape_leaf(foliage, path[i], d, d.cross(UP).normalized(), rng.uniform(.135,.314), rng.choice(greens))
         for j in range(16):
             x = sign * (3.237 + j * 0.435)
             frame.box((x, 2.588, -20.08), (0.106, 0.157, 2.584), rng.choice(timber))
@@ -380,23 +322,25 @@ def pergolas(w):
                 z = -21.16 + k * 0.401
                 if (j+2*k) % 11 == 4:
                     continue
-                p = Vector((x + rng.uniform(-0.07,0.07), 2.689 + rng.uniform(-.034,.054), z))
+                p = Vector((x + rng.uniform(-0.07,0.07), 2.689 + rng.uniform(-.012,.092), z))
                 for m in range(6):
                     a = tau * m / 6 + rng.uniform(-.35,.35)
-                    d = Vector((cos(a),rng.uniform(-.77,.81),sin(a))).normalized()
-                    blade(foliage, p, d, d.cross(UP).normalized(), rng.uniform(.275,.541), rng.choice(greens))
-                if k >= 4:
-                    drop = rng.uniform(.11,.71)
-                    q = p + FRONT * .149 - UP * drop
+                    d = Vector((cos(a),rng.uniform(-.9,.84),sin(a))).normalized()
+                    grape_leaf(foliage, p, d, d.cross(UP).normalized(), rng.uniform(.226,.463), rng.choice(greens))
+                if (k + j) % 3 == 0:
+                    # Loop the free tips of the vine back over the cross-rail.
+                    loop = [p + Vector((.12*sin(a), .11*(1-cos(a)), .029*a)) for a in [i*.57 for i in range(14)]]
+                    fruit.tube(loop, .006, "#7d7f35", FRONT, 4)
+                if k >= 4 or (k == 0 and j % 3 == 1):
+                    drop = rng.uniform(.27,.928)
+                    q = p + FRONT * rng.uniform(.10, .32) - UP * drop + RIGHT * rng.uniform(-.21,.21)
                     foliage.beam(p, q, .018, .021, "#70522f")
-                    for m in range(6):
-                        a = tau * m / 6
+                    for m in range(7):
+                        a = tau * m / 7
                         d = Vector((cos(a),-.91,sin(a))).normalized()
-                        blade(foliage, p.lerp(q,m/6), d, d.cross(UP).normalized(), rng.uniform(.12,.281), rng.choice(greens))
+                        grape_leaf(foliage, p.lerp(q,m/7), d, d.cross(UP).normalized(), rng.uniform(.136,.28), rng.choice(greens))
                     if k == 5 and j % 3 == 1:
-                        for b in range(15):
-                            center = q + Vector((.056*cos(2.4*b), -b*.014, .052*sin(2.4*b))) * (1.0 - b*.018)
-                            fruit.lathe(center, [(.009,-.038),(.036,0),(.008,.035)], "#72516a" if b % 2 else "#432f49", 5)
+                        grape_cluster(fruit, q, rng)
         # Seat in the shade, facing the distant hills.
         for x in [4.91,8.08]:
             frame.box((sign*x,.307,-20.15),(2.11,.1,.54), CREAM)
@@ -405,29 +349,7 @@ def pergolas(w):
         for k in range(5):
             frame.box((sign * 6.5, 2.689, -21.011+k*.46), (6.86, .073, .062), "#91643e")
 
-        # Continue the two existing earthenware urns above the rim.
-        origin = Vector((4.1*sign,.49,-15))
-        roses.lathe(origin, [(.174,-.019),(.214,.122)], "#453524", 16)
-        for j in range(28):
-            a = j * 2.4
-            d = Vector((cos(a),0,sin(a)))
-            cross = d.cross(UP)
-            leaf = rng.choice(["#466134","#547038","#66894b","#344e2a"])
-            end = origin + UP * rng.uniform(.391,1.02) + d * rng.uniform(.192,.583)
-            elbow = origin.lerp(end,.56) + UP*.102
-            roses.tube([origin, elbow, end], .013, leaf, cross, 5)
-            for k in range(5):
-                u = k * .127 + .32
-                p = origin.lerp(elbow, u/.56) if u <= .56 else elbow.lerp(end, (u-.56)/.44)
-                side = (-1)**k
-                blade(roses, p, (d + cross * side + UP * .45).normalized(),
-                      (d - cross * side).normalized(), rng.uniform(.135,.256), leaf)
-            shade = rng.choice(["#bb4157","#e07272","#ac2e41","#ea8f89","#ebc5a3"])
-            size = rng.uniform(.79,1.16)
-            roses.lathe(end, [(.015,-.07*size),(.073*size,-.024),(.062*size,.027),(.019,.057)], shade, 8, d + UP*.66)
-            for k in range(4):
-                t = tau * k / 4
-                blade(roses, end, (d + cross*cos(t) + UP*sin(t)).normalized(), cross, .104 * size, shade)
+        roses(blooms, sign, rng)
 
         # Bronze bosses, rivets and escutcheons set into the existing doors.
         for y in (.459,1.85,2.31,3.996):

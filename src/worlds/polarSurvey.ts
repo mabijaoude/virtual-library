@@ -1,3 +1,4 @@
+import { finishMaterial, surface } from "./surfaceFinish";
 import * as THREE from "three";
 import { atmosphere } from "./atmosphere";
 import { LUNAR_ROVER } from "./lunarTerrain";
@@ -6,7 +7,74 @@ import { pivotMovement, type RoomTime, type SurfaceMotion } from "./roomTime";
 const pivot = new THREE.Vector3(15.1, 4.8, -47);
 const up = new THREE.Vector3(0, 1, 0);
 
+// Keep the existing per-instance triangle budget and the real terrain
+// support test. Clip one face into a bedding plane and break up the rest
+// with repeatable fractures. The contact and sun masks use these vertices.
+export function breccia() {
+  const stone = new THREE.DodecahedronGeometry(1,0);
+  const vertices = stone.attributes.position;
+  const point = new THREE.Vector3();
+  for (let i=0;i<vertices.count;i++) {
+    point.fromBufferAttribute(vertices,i);
+    const {x,y,z} = point;
+    const nick = .903 + .084*Math.sin(x*13.+z*9.)*Math.cos(y*17.+z*7.);
+    point.set(x*nick,Math.min(y*nick,.482-.121*x+.062*z),z*nick*.88);
+    vertices.setXYZ(i, point.x, point.y, point.z);
+  }
+  stone.computeVertexNormals();
+  const face = new THREE.Vector3();
+  const normals = stone.attributes.normal;
+  for (let i=0;i<vertices.count;i++) {
+    point.fromBufferAttribute(vertices,i).normalize();
+    face.fromBufferAttribute(normals,i).lerp(point,.28).normalize();
+    normals.setXYZ(i,face.x,face.y,face.z);
+  }
+  return stone;
+}
+
+export const ejecta = surface(`
+  float crack = grain(plane*24.)+.63*grain(plane*77.);
+  float dust = rawGrain(plane*126.);
+  diffuseColor.rgb *= .93+.58*crack+.26*grain(plane*3.4)
+                    -.27*(1.-smoothstep(.003,.056,abs(crack-.22)));
+  surfaceRelief = .0034*dust;
+`);
+
+const hullFinish = `
+  float contact = .92+.1*smoothstep(.1,.4,pt.y);
+  float grit = rawGrain(plane*187.);
+  float worn = grain(plane*6.3)+.4*grain(plane*22.);
+  diffuseColor.rgb *= contact*(.96+.087*grit+.088*worn);
+  surfaceRelief = .00024*grit;
+`;
+
+// The whole fabric of the deck is static. Contact at the feet and under
+// the electronics keeps the light-coloured interior from losing depth.
+const deckFinish = `
+  vec2 deck = vec2(abs(pt.x),pt.z);
+  float console = length(max(vec2(0.),abs(deck-vec2(5.2,-7.8))-vec2(1.093,.442)));
+  float seat = length(deck-vec2(1.8,1.75));
+  float table = length(max(vec2(0.),abs(deck-vec2(0.,.2))-vec2(1.12,.398)));
+  vec2 leg = abs(deck-vec2(1.8,1.75))-vec2(.501,.36);
+  float shadow = .49*(1.-smoothstep(.0,.58,console))+.34*(1.-smoothstep(.0,.853,table))
+               + .45*(1.-smoothstep(.27,.99,seat))+.39*(1.-smoothstep(.04,.178,length(leg)));
+  vec2 grid = abs(fract(pt.xz/.036)-.5);
+  float grip = (1.-smoothstep(.006,.034,fwidth(pt.x)))*smoothstep(.22,.35,length(grid));
+  float scuff = grain(pt.xz*61.);
+  diffuseColor.rgb *= (1.-shadow) * (.968+.14*scuff+.055*grip);
+  surfaceRelief = .00047*rawGrain(pt.xz*182.);
+`;
+
 export const polarSurfaces: SurfaceMotion = (material, _time, object) => {
+  if (["Survey console armour","Survey adjusters","Survey deck plates","Habitat enamel",
+    "White Hull Composite","Polar tracking station"].includes(material.name)) {
+    finishMaterial(material,"ceramic-enamel",hullFinish);
+  }
+  if (material.name === "Sealed Deck") finishMaterial(material,"studded-deck",deckFinish);
+  if (material.name === "Monocrystalline cells") finishMaterial(material,"solar-cell",`
+    float contact = sin(pt.y*98.);
+    diffuseColor.rgb *= .97+.18*contact+.29*grain(plane*19.);
+  `);
   if (!["Tracking reflector", "Antenna feed lines"].includes(material.name)) return;
   const turn = pivotMovement(object, up, pivot);
   return t => turn(.47 * Math.sin(.168 * t) + .11 * Math.sin(.36 * t));
@@ -69,7 +137,7 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
       soil = transformed.xz;
       elevation = transformed.y;
     `);
-    shader.fragmentShader = varying + `
+    shader.fragmentShader = atmosphere + varying + `
       uniform vec2 rover;
       uniform sampler2D rockShade;
       // Interpolate comparisons, not encoded heights. The far side of a
@@ -103,7 +171,8 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
       vec2 p = soil - rover;
       ${tracks ? `
         float station = dot(soil, vec2(-.314567,.949235));
-        float tread = smoothstep(.26,.4,abs(fract(station/.163)-.5));
+        float chevron = abs(fract(dot(soil,vec2(.949235,.314567))*2.6)-.5);
+        float tread = smoothstep(.24,.397,abs(fract(station/.163+.27*chevron)-.5));
         diffuseColor.rgb *= .52 + .77 * tread;
       ` : ""}
       vec2 offset = (elevation + 1.02) * vec2(82./12.,42./12.);
@@ -113,11 +182,11 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
         // Near-field occlusion in the four contact patches is local to the
         // wheels. A low sun can project the body shadow several metres away.
         vec2 local = vehicleFrame(p) / 1.08;
-        vec2 contact = (abs(local) - vec2(1.08,.68)) / vec2(.26,.37);
+        vec2 contact = (abs(local) - vec2(1.08,.68)) / vec2(.292,.449);
         float undercarriage = (1.-smoothstep(.52,1.39,abs(local.x))) *
                               (1.-smoothstep(.5,1.21,abs(local.y)));
-        shadow = max(shadow,.97*(1.-smoothstep(.26,1.46,dot(contact,contact))));
-        shadow = max(shadow, .63*undercarriage);
+        shadow = max(shadow,1.07*(1.-smoothstep(.44,1.76,dot(contact,contact))));
+        shadow = max(shadow, .86*undercarriage);
         vec2 q = vehicleFrame(p + offset) / 1.08;
         shadow = max(shadow,boxShade(q,vec3(0.,.82,0.),vec3(.91,.36,.95)));
         shadow = max(shadow,boxShade(q,vec3(0.,1.26,-.12),vec3(2.21,.06,.67)));
@@ -129,7 +198,15 @@ export function regolithLight(location: { value: THREE.Vector2 }, shade: THREE.T
           shadow = max(shadow,boxShade(q,vec3(1.08,.42,z),vec3(.14,.414,.326)));
         }
       }
-      diffuseColor.rgb *= 1. - .89*shadow;
+      // Low grazing illumination catches impact debris and bands of ejecta
+      // in the foreground, thinning towards the distant rim.
+      float nearField = 1.-smoothstep(22.,76.,-soil.y);
+      float gravel = turbulence(soil*14.)+.51*turbulence(soil*37.);
+      float streak = turbulence(soil*vec2(.74,1.44)+.11*gravel);
+      float detail = (1.-smoothstep(.029,.26,fwidth(soil.x)));
+      float speck = smoothstep(1.06,1.25,gravel)-.88*(1.-smoothstep(.31,.52,gravel));
+      diffuseColor.rgb *= (.91+.18*streak+nearField*(.27*(streak-.5)+.41*speck*detail))
+                        * (1. - .91*shadow);
     `).replace("#include <emissivemap_fragment>", `
       #include <emissivemap_fragment>
       vec2 drive = vehicleFrame(p);

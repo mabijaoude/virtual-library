@@ -1,5 +1,7 @@
 import { useContext, useMemo } from "react";
 import * as THREE from "three";
+import { agedMetal, leather, limestone, walnut } from "./atelierFinishes";
+import { finishMaterial } from "./surfaceFinish";
 import { atmosphere } from "./atmosphere";
 import { RoomClock, type SurfaceMotion } from "./roomTime";
 import type { ResolvedQuality } from "./types";
@@ -88,6 +90,37 @@ export function Hearth({ quality }: { quality: ResolvedQuality }) {
 
 const firelight: Record<string, string> = {
   "Oxblood Wool": `
+    // An oxblood field with mirrored palmettes, a stepped guard stripe
+    // and a woven trellis. Register the ivory border to the brass inlay.
+    vec2 field = abs(q.xz - vec2(0.,1.3));
+    vec2 rug = vec2(4.6,2.75) - field;
+    float edge = min(rug.x,rug.y);
+    float wear = turbulence(q.xz*5.2);
+    float knot = turbulence(q.xz*171.);
+    vec2 unit = field*vec2(2.72,3.18);
+    vec2 cell = fract(unit)-.5;
+    float angle = atan(cell.y,cell.x);
+    float bud = length(cell) + .048*cos(8.*angle) - .02*sin(4.*angle);
+    float seam = abs(abs(cell.x) + abs(cell.y) - .5);
+    float band = abs(edge-.312);
+    float braid = 1.-smoothstep(.007,.02,abs(band-.08));
+    vec3 thread = mix(vec3(.197,.073,.032),vec3(.31,.14,.067),wear);
+    vec3 garnet = diffuseColor.rgb;
+    if (edge<.214 || abs(edge-.856)<.061) {
+      float repeatAlong = (rug.x<rug.y ? field.y : field.x)*32.;
+      float rose = .042*sin(repeatAlong);
+      float stem = abs((edge<.214 ? edge-.112 : edge-.856) + rose);
+      garnet = mix(garnet*.49,thread,.76*(1.-smoothstep(.008,.019,stem)));
+      garnet += vec3(.092,.048,.023)*(1.-smoothstep(.006,.018,abs(edge-.184)));
+    } else if (edge<.815) {
+      garnet = mix(garnet*.77,thread,.72*braid + .43*(1.-smoothstep(.009,.019,abs(edge-.733))));
+    } else {
+      float petal = .27*(1.-smoothstep(.011,.04,abs(bud-.179)))+
+                    .48*(1.-smoothstep(.034,.082,length(cell)));
+      garnet = mix(garnet,thread,petal+.105*(1.-smoothstep(.014,.044,seam)));
+    }
+    float row = (1.-smoothstep(.005,.013,fwidth(q.z)))*cos(q.z*510.);
+    diffuseColor.rgb = garnet * (.68+.29*wear+.31*knot+.059*row);
     vec2 chair = vec2(abs(q.x)-1.8,q.z-2.45);
     vec2 desk = vec2(q.x*.67,q.z-1.2);
     vec2 leg = abs(vec2(abs(q.x)-1.,abs(q.z-1.2)-.43));
@@ -107,9 +140,11 @@ const firelight: Record<string, string> = {
     diffuseColor.rgb *= .22 + grain*grain;
     totalEmissiveRadiance += vec3(.43,.025,.001)*smoothstep(.58,.95,grain)*(.67+.26*sin(4.*seconds+9.*q.x));`,
   "Bottle green hide": `
-    float pebble = turbulence(vec2(q.x + .27*q.y, q.z + .87*q.y)*181.);
-    diffuseColor.rgb *= 1.04 + .28*pebble;
-    roughnessFactor = .41 + .21*pebble;`,
+    vec2 offset = vec2(abs(q.x)-1.8,q.z-2.45);
+    float joint = .33*(1.-smoothstep(.0,.151,abs(offset.y-.317)))*(1.-smoothstep(.68,.91,q.y));
+    float welt = smoothstep(.136,.423,abs(offset.x))*(1.-smoothstep(.701,.91,q.y));
+    diffuseColor.rgb *= (1.07-joint-.23*welt)*vec3(.93,.823,.92);
+    roughnessFactor = .36+.23*turbulence(vec2(q.x+.45*q.y,q.z+.87*q.y)*34.);`,
   "Carved chimneypiece": `
     vec2 stone = vec2(q.x+.6*q.z,q.y-.56*q.x);
     float band = turbulence(3.7*stone) + .27*turbulence(14.*stone);
@@ -118,7 +153,23 @@ const firelight: Record<string, string> = {
 
 export const heritageSurfaces: SurfaceMotion = (material, time) => {
   const program = firelight[material.name];
-  if (!program) return;
+  if (!program) {
+    if (["Turned walnut","Scroll arms","Mahogany chair frames","Writers cabinet","Raised panel joinery"].includes(material.name)) {
+      finishMaterial(material,"walnut",walnut);
+    }
+    if (["Reading lamp standard","Brass fire dogs","Desk instruments","Patinated bronze fittings"].includes(material.name)) {
+      finishMaterial(material,"aged-brass",agedMetal);
+    }
+    if (material.name === "Knotted wool") finishMaterial(material,"blotter",`
+      vec2 top = vec2(pt.x,pt.z-1.2);
+      float lamp = 1.-smoothstep(.184,.303,length(top));
+      float tray = length(max(vec2(0.),abs(top+vec2(.615,0.))-vec2(.233,.151)));
+      float pages = length(max(vec2(0.),abs(top-vec2(.55,-.02))-vec2(.38,.25)));
+      float contact = .61*lamp+.47*(1.-smoothstep(.002,.077,min(tray,pages)));
+      diffuseColor.rgb *= (1.-contact)*(1.+.32*grain(pt.xz*153.));
+    `);
+    return;
+  }
   material.customProgramCacheKey = () => "hearth-" + material.name;
   material.onBeforeCompile = shader => {
     const varying = "varying vec3 hearthPoint;\n";
@@ -132,4 +183,6 @@ export const heritageSurfaces: SurfaceMotion = (material, time) => {
         vec3 q = hearthPoint;
         ${program}`);
   };
+  if (material.name === "Bottle green hide") finishMaterial(material,"leather",leather);
+  if (material.name === "Carved chimneypiece") finishMaterial(material,"fossil",limestone);
 };

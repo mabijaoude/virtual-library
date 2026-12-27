@@ -1,3 +1,5 @@
+import { agedMetal } from "./atelierFinishes";
+import { finishMaterial } from "./surfaceFinish";
 import { useContext, useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { atmosphere } from "./atmosphere";
@@ -9,11 +11,41 @@ export function carrierStation(west: boolean, seconds: number) {
   return 18.62 * Math.sin(west ? .163 * seconds + .394 : -.145 * seconds - .026);
 }
 
+// Mill scale, old seams and rain tracks are anchored to the building.
+// Avoid baking moving shadows across the paths of the ore carriers.
+const millSteel = `
+  float drips = grain(vec2(pt.z+.63*pt.x,pt.y*.064)*41.);
+  float pocks = rawGrain(plane*126.);
+  float oxide = grain(plane*4.4) + .29*drips + .27*pocks;
+  vec3 paint = mix(diffuseColor.rgb,vec3(.159,.064,.022),.59*smoothstep(.175,.52,oxide));
+  float damp = .39*(1.-smoothstep(.0,.42,pt.y));
+  diffuseColor.rgb = paint*(1.07 + .32*drips + .19*pocks - damp);
+  surfaceRelief = .00128*pocks;
+`;
+
+const foundryYard = `
+  vec2 face = vec2(pt.z+pt.x*.675,pt.y);
+  float run = grain(face*vec2(5.1,.56));
+  float dirt = grain(face*2.13)+.66*run+.26*grain(face*22.);
+  float joint = abs(fract(pt.y*.76+.24)-.5);
+  float scale = (1.-smoothstep(.004,.025,joint))*(1.-smoothstep(.015,.082,fwidth(pt.y)));
+  diffuseColor.rgb *= 1.37+.57*run+.78*dirt-.37*scale;
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.134,.049,.021),.57*smoothstep(.28,.68,dirt));
+  float stripe = abs(fract((pt.z+pt.y)*1.61)-.5);
+  if(abs(abs(pt.x)-15.416)<.021 && pt.y>-.098 && pt.y<.209 && stripe<.203){
+    diffuseColor.rgb = vec3(.626,.244,.025)*(.67+.36*dirt);
+  }
+`;
+
 export const millSurfaces: SurfaceMotion = (material, time, object) => {
   const name = material.name;
   const mobile = /^(West|East) (billet carrier|rolling heat)$/.test(name);
   const lamps = name === "Ruby lights" || name === "Factory windows";
   const iron = ["Ironworks", "Transfer track", "Copper separators"].includes(name);
+  if (name === "Mill iron" || name === "Oil enamel" || name === "Deck joints") {
+    finishMaterial(material, "mill-scale", millSteel);
+  }
+  if (name === "Valve bronze" || name === "Machined edges") finishMaterial(material, "milling", agedMetal);
   if (!(mobile || iron || lamps)) return;
 
   // Draw the spill on receivers only. No extra shadow maps or room lights.
@@ -63,6 +95,7 @@ export const millSurfaces: SurfaceMotion = (material, time, object) => {
   // Translate in the room frame even when the model has been quantized
   // under a rotated node. The heat and the frame take identical offsets.
   if (lamps) return;
+  if (iron) finishMaterial(material,"castings",foundryYard);
   object.updateWorldMatrix(true, false);
   const rest = object.position.clone();
   const unit = new THREE.Vector3(0,0,1);
