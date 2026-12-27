@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dampPlanarVelocity, isTapGesture, joystickInputFromDelta, movementVectorFromInput, resolvePlanarCollisions, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion } from "./navigation";
+import { PerspectiveCamera, Vector3 } from "three";
+import { bookViewFrame, dampPlanarVelocity, isTapGesture, joystickInputFromDelta, movementVectorFromInput, resolvePlanarCollisions, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion } from "./navigation";
 
 describe("room framing on rotation", () => {
   it("keeps the normal perspective on wide windows and tablets", () => {
@@ -14,6 +15,30 @@ describe("room framing on rotation", () => {
     expect(vertical).toBeCloseTo(roomFieldOfView(780, 1688));
     expect(roomFieldOfView(320, 940)).toBe(72);
     expect(roomFieldOfView(480, 844)).toBeLessThan(vertical);
+  });
+});
+
+describe("guided shelf framing", () => {
+  it.each([
+    { width: 393, height: 659, bar: 112, panel: { left: 9, top: 340 }, center: [196.5, 226] },
+    { width: 734, height: 343, bar: 55, panel: { left: 405, top: 64 }, center: [202.5, 199] },
+    { width: 1280, height: 720, bar: 68, panel: { left: 836, top: 82 }, center: [418, 394] }
+  ])("centers a selected spine or scroll in the space left at $width x $height", ({ width, height, bar, panel, center }) => {
+    const camera = new PerspectiveCamera(roomFieldOfView(width, height), width / height);
+    for (const scroll of [false, true]) {
+      const frame = bookViewFrame(width, height, bar, panel, scroll);
+      camera.zoom = frame.zoom;
+      camera.setViewOffset(width, height, frame.x, frame.y, width, height);
+      const top = new Vector3(0, scroll ? 0.1 : 0.34, -1).project(camera);
+      const bottom = new Vector3(0, scroll ? -0.68 : -0.38, -1).project(camera);
+      expect((1 + top.x) * width / 2).toBeCloseTo(center[0]);
+      expect((2 - top.y - bottom.y) * height / 4).toBeCloseTo(center[1]);
+      expect((1 - top.y) * height / 2).toBeGreaterThan(bar + 9);
+      expect((1 - bottom.y) * height / 2).toBeLessThan(center[1] * 2 - bar - 9);
+      camera.zoom = 1;
+      camera.clearViewOffset();
+      expect(new Vector3(0, 0, -2.15).project(camera).toArray().slice(0, 2)).toEqual([0, 0]);
+    }
   });
 });
 

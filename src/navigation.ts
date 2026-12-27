@@ -6,6 +6,28 @@ export function roomFieldOfView(width: number, height: number) {
   return Math.min(72, Math.max(54, vertical));
 }
 
+// A positive Three.js view offset moves the central ray left or up. Measure
+// the visible rectangle instead of baking UI breakpoints into the camera.
+// The book stays front-on, and the walk still ends at the same safe pose.
+export function bookViewFrame(width: number, height: number, toolbarBottom: number, panel: Pick<DOMRect, "left" | "top">, scroll: boolean) {
+  const side = panel.left >= width / 3;
+  const right = side ? panel.left : width;
+  const bottom = side ? height : panel.top;
+  // Projected height per metre of viewing distance, with clearance for the
+  // pulled-forward spine or the cord and hanging title below a papyrus roll.
+  const above = scroll ? 0.1 : 0.34;
+  const below = scroll ? 0.68 : 0.38;
+  const focalLength = height / (2 * Math.tan(roomFieldOfView(width, height) * Math.PI / 360));
+  const space = Math.max(1, bottom - toolbarBottom - 20);
+  const zoom = Math.min(1, space / (focalLength * (above + below)));
+  const center = (bottom + toolbarBottom) / 2;
+  return {
+    x: (width - right) / 2,
+    y: height / 2 - center + (below - above) * focalLength * zoom / 2,
+    zoom
+  };
+}
+
 export type PlanarVector = {
   x: number;
   z: number;

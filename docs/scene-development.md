@@ -84,6 +84,7 @@ When a runtime model, environment, backplate, or art asset changes, update that 
 Before accepting a furniture change, check these contracts:
 
 - `SPAWN`, `SHELF_BAY_00` through `SHELF_BAY_08`, and their clearance anchors must remain present in both model tiers.
+- Select a spine and an Alexandrian scroll on a phone. Rotate with book details open. The full spine or dangling title should stay between the toolbar and the panel. `bookViewFrame` adjusts the projection for these two silhouettes without moving the shelf or changing the walk. Close details and check that normal framing returns.
 - The spawn point and `viewpoint` in the room registry must be on open floor. Check the view from **Controls** in both landscape and portrait, then walk away from the stop.
 - Every shelf must remain reachable and readable.
 - A complete shelf case, including its base and trim, must not intersect an entrance frame, portal, grille, window return, column, or wall reveal.

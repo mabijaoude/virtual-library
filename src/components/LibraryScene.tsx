@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { bookAtlasLayout } from "../bookAtlas";
 import { recordRoomStage } from "../performance";
 import { updateAmbienceListener } from "../ambient";
-import { dampPlanarVelocity, isTapGesture, movementVectorFromInput, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
+import { bookViewFrame, dampPlanarVelocity, isTapGesture, movementVectorFromInput, roomFieldOfView, shouldStartLookDrag, stepCrouchOffset, stepJumpMotion, type MovementInput, type VerticalMotionState } from "../navigation";
 import type { Book, LibraryManifest, SceneMode } from "../types";
 import { focusPoseForBook, resolveBookTransform } from "../worlds/layout";
 import { resolveWalkStep, shelfCollider } from "../worlds/shelfCollision";
@@ -75,21 +75,43 @@ export default function LibraryScene(props: SceneProps) {
         gl.domElement.dataset.rendererId = String(++rendererSequence);
       }}
     >
-      <RoomLens />
+      <RoomLens inspecting={Boolean(props.selectedBookId) && !props.paused} scroll={props.world.displayArtifact === "scroll"} />
       <RenderLifecycleRecovery onRecreate={recreateRenderer} />
       <LibraryRoom key={props.world.id} {...props} onQualityChange={setQuality} />
     </Canvas>
   );
 }
 
-function RoomLens() {
+function RoomLens({ inspecting, scroll }: { inspecting: boolean; scroll: boolean }) {
   const camera = useThree(state => state.camera);
+  const gl = useThree(state => state.gl);
   const { width, height } = useThree(state => state.size);
   useLayoutEffect(() => {
-    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (!(camera instanceof THREE.PerspectiveCamera) || width <= 0 || height <= 0) return;
     camera.fov = roomFieldOfView(width, height);
-    camera.updateProjectionMatrix();
-  }, [camera, width, height]);
+    camera.zoom = 1;
+    camera.clearViewOffset();
+    if (!inspecting) return;
+
+    const shell = gl.domElement.closest(".app-shell");
+    const panel = shell?.querySelector(".inspector");
+    const bar = shell?.querySelector(".topbar");
+    if (!panel || !bar) return;
+    const frameBook = () => {
+      const offset = bookViewFrame(width, height, bar.getBoundingClientRect().bottom, panel.getBoundingClientRect(), scroll);
+      camera.zoom = offset.zoom;
+      camera.setViewOffset(width, height, offset.x, offset.y, width, height);
+    };
+    frameBook();
+    const observer = new ResizeObserver(frameBook);
+    observer.observe(panel);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      camera.zoom = 1;
+      camera.clearViewOffset();
+    };
+  }, [camera, gl, width, height, inspecting, scroll]);
   return null;
 }
 
