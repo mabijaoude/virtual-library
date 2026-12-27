@@ -15,16 +15,21 @@ const flames = `
 
   float burn(vec3 p) {
     float h = p.y + .685;
-    vec2 drift = vec2(p.x*8.1 + p.z*.82, h*3.83 - seconds*3.9);
-    float curl = turbulence(drift*.7 + vec2(7.,-seconds*.68)) - .5;
-    drift.x += curl * (.91 + 2.64*h) + .222*turbulence(drift*2.53);
-    float gas = turbulence(drift)*.52 + turbulence(1.92*drift + 39.5)*.29 + turbulence(drift*3.63 + 7.35)*.19;
-    float center = .093*curl + .036*sin(5.*p.x-.8*seconds);
-    float edge = 1. - smoothstep(.041,.171,abs(p.z-center));
-    float height = 1. - .52*pow(abs(p.x)*1.13,2.);
-    float plume = ((gas-.5)*2.31 + .47*height) * height - .69*h;
-    float light = smoothstep(.028,.234,plume) * smoothstep(.043,.231,h);
-    return light * edge * (1.-smoothstep(.71,.90,abs(p.x))) * (1.-smoothstep(.86,1.28,h));
+    // Draw thin sheets of rising gas. Warp the octave axes so the tips
+    // curl off the billets instead of tracing the noise grid.
+    vec2 drift = vec2(p.x*10.8 + p.z*.9, h*3.72 - seconds*3.8);
+    float curl = turbulence(drift*.69 + vec2(7.,-seconds*.64)) - .5;
+    drift.x += curl * (1.72 + 4.1*h) + .47*turbulence(drift*2.59);
+    mat2 wind = mat2(1.92,-.61,.61,1.92);
+    float gas = .55*turbulence(drift) + .29*turbulence(wind*drift+39.5)
+              + .16*turbulence(wind*wind*drift + vec2(7.35,-seconds));
+    float center = .11*curl + .044*sin(5.*p.x-.8*seconds);
+    float edge = 1. - smoothstep(.021,.139,abs(p.z-center));
+    float height = 1. - .66*pow(abs(p.x)*1.13,2.);
+    float front = ((gas-.5)*2.04 + .427*height) * height - .645*h;
+    float mantle = smoothstep(-.069,.113,front) * (1. - .48*smoothstep(.128,.46,front));
+    float light = mantle * smoothstep(.013,.171,h) * (.77 + .31*gas);
+    return light * edge * (1.-smoothstep(.74,.9,abs(p.x))) * (1.-smoothstep(.81,1.29,h));
   }
 
   void main() {
@@ -41,9 +46,10 @@ const flames = `
     float coverage = 0.;
     for (int i=0; i<STEPS; ++i) {
       float heat = burn(p);
-      vec3 tint = mix(vec3(1.62,.061,.003),vec3(3.85,.74,.019),heat*heat);
-      tint += vec3(.13,.29,.058) * smoothstep(.93,.991,heat) * (1.-smoothstep(-.47,.19,p.y));
-      float opacity = (1. - coverage) * min(.94,stepLen*6.35*heat);
+      float core = smoothstep(.37,.99,heat) * (1.-smoothstep(-.49,.56,p.y));
+      vec3 tint = mix(vec3(1.34,.071,.008),vec3(2.02,.68,.076),heat*heat);
+      tint += vec3(.64,.71,.346)*core*core;
+      float opacity = (1. - coverage) * min(.94,stepLen*8.72*heat);
       glow += opacity*tint;
       coverage += opacity;
       p += stepLen * dir;
@@ -136,9 +142,17 @@ const firelight: Record<string, string> = {
     diffuseColor.rgb *= (.39 + .48 * turbulence(q.xy*22.)) * (1.-.49*smoothstep(1.,2.,q.y));
     totalEmissiveRadiance += vec3(.57,.078,.012)*hearth*hearth*(.64+.24*sin(6.*seconds+8.*q.x));`,
   "Charred elm": `
-    float grain = turbulence(q.xy*vec2(8.,184.)+q.z*61.);
-    diffuseColor.rgb *= .22 + grain*grain;
-    totalEmissiveRadiance += vec3(.43,.025,.001)*smoothstep(.58,.95,grain)*(.67+.26*sin(4.*seconds+9.*q.x));`,
+    // Split the char across the grain. Only the exposed seams glow.
+    vec2 bark = vec2(q.x*13.,q.y*55.+q.z*39.);
+    float knot = turbulence(bark*.45);
+    bark.y += 1.29*knot + .31*turbulence(bark*1.7);
+    float grain = turbulence(bark*vec2(1.,2.1));
+    float crack = abs(grain-.43) + .063*turbulence(bark*6.);
+    float heat = (1.-smoothstep(.03,.09,crack))*smoothstep(.21,.81,knot);
+    float ash = turbulence(bark*vec2(2.8,4.));
+    diffuseColor.rgb *= .15 + grain*ash;
+    diffuseColor.rgb += vec3(.092,.071,.059) * smoothstep(.53,.94,ash)*knot;
+    totalEmissiveRadiance += vec3(.89,.083,.006)*heat*(.69+.24*sin(4.*seconds+9.*q.x));`,
   "Bottle green hide": `
     vec2 offset = vec2(abs(q.x)-1.8,q.z-2.45);
     float joint = .33*(1.-smoothstep(.0,.151,abs(offset.y-.317)))*(1.-smoothstep(.68,.91,q.y));
