@@ -1,7 +1,8 @@
-import { CollectionMotion } from "./collectionMotion";
+import { shelfBatches } from "./shelfBatches";
+import { CollectionMotion, packedOffsets } from "./collectionMotion";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { isTapGesture } from "../navigation";
 import type { Book } from "../types";
@@ -21,23 +22,32 @@ type Props = {
 
 const PAGE_SIZE = 70;
 
-export function ScrollCollection({ books, world, selectedBookId, quality, highlights, onSelectBook, onHoverBook, onReady }: Props) {
+function scrollRefs() {
+  return {
+    rollRef: createRef<THREE.InstancedMesh>(),
+    rodRef: createRef<THREE.InstancedMesh>(),
+    windingRef: createRef<THREE.InstancedMesh>(),
+    innerWindingRef: createRef<THREE.InstancedMesh>(),
+    looseLeafRef: createRef<THREE.InstancedMesh>(),
+    knobRef: createRef<THREE.InstancedMesh>(),
+    cordRef: createRef<THREE.InstancedMesh>(),
+    bindingRef: createRef<THREE.InstancedMesh>()
+  };
+}
+
+export function ScrollCollection({ books: source, world, selectedBookId, quality, highlights, onSelectBook, onHoverBook, onReady }: Props) {
   const { camera, gl } = useThree();
-  const rollRef = useRef<THREE.InstancedMesh>(null);
-  const rodRef = useRef<THREE.InstancedMesh>(null);
-  const windingRef = useRef<THREE.InstancedMesh>(null);
-  const innerWindingRef = useRef<THREE.InstancedMesh>(null);
-  const looseLeafRef = useRef<THREE.InstancedMesh>(null);
-  const knobRef = useRef<THREE.InstancedMesh>(null);
-  const cordRef = useRef<THREE.InstancedMesh>(null);
-  const bindingRef = useRef<THREE.InstancedMesh>(null);
+  const { books, batches, slots, allBounds, bookIds, transforms: positions } = useMemo(() =>
+    shelfBatches(source, world, scrollRefs), [source, world]);
   const tagRefs = useRef<Array<THREE.InstancedMesh | null>>([]);
   const [hoveredId, setHoveredId] = useState<string>();
   const pointer = useRef<{ pointerId: number; origin: { x: number; y: number } } | undefined>(undefined);
-  const transforms = useMemo(() => books.map(book => {
+  const transforms = useMemo(() => books.map((book, index) => {
     const presentation = scrollPresentation(book.id);
-    return { ...resolveBookTransform(book.placement, world), presentation, diameter: scrollDiameter(book, presentation) };
-  }), [books, world]);
+    return { ...positions[index], presentation, diameter: scrollDiameter(book, presentation) };
+  }), [books, positions]);
+  const leaves = useMemo(() => packedOffsets(transforms, t => t.presentation.hasLooseWrap), [transforms]);
+  const bindings = useMemo(() => packedOffsets(transforms, t => t.presentation.hasBinding), [transforms]);
   const [papyrusMap, papyrusNormal, papyrusRoughness] = useTexture([
     "/worlds/assets/materials/alexandria-papyrus-color.webp",
     "/worlds/assets/materials/alexandria-papyrus-normal.webp",
@@ -108,34 +118,37 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
     return () => { delete gl.domElement.dataset.displayArtifacts; };
   }, [books.length, gl.domElement, pages.length]);
   useEffect(() => onReady?.(), [onReady, pages]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     books.forEach((book, index) => {
+      const { start, refs: { rollRef, rodRef, windingRef, innerWindingRef, looseLeafRef, knobRef, cordRef, bindingRef } } = slots[index];
+      const local = index - start;
       const { presentation } = transforms[index];
       const parchment = new THREE.Color(presentation.parchmentColor);
       const strength = highlights.get(book.id) || 0;
       if (strength) parchment.lerp(new THREE.Color(world.scene.secondary), 0.18 + strength * 0.28);
-      rollRef.current?.setColorAt(index, parchment);
-      looseLeafRef.current?.setColorAt(index, parchment.clone().offsetHSL(-0.01, -0.035, 0.055));
+      rollRef.current?.setColorAt(local, parchment);
+      if (presentation.hasLooseWrap) {
+        looseLeafRef.current?.setColorAt(leaves[index] - leaves[start], parchment.clone().offsetHSL(-0.01, -0.035, 0.055));
+      }
       const wood = new THREE.Color(presentation.woodColor);
-      rodRef.current?.setColorAt(index, wood);
-      cordRef.current?.setColorAt(index, new THREE.Color(presentation.cordColor));
+      rodRef.current?.setColorAt(local, wood);
+      cordRef.current?.setColorAt(local, new THREE.Color(presentation.cordColor));
       for (const side of [0, 1]) {
-        const edgeIndex = index * 2 + side;
+        const edgeIndex = local * 2 + side;
         windingRef.current?.setColorAt(edgeIndex, parchment.clone().offsetHSL(0, -0.04, side ? -0.025 : 0.018));
         innerWindingRef.current?.setColorAt(edgeIndex, parchment.clone().offsetHSL(0.015, 0.08, -0.16));
         knobRef.current?.setColorAt(edgeIndex, wood);
-        bindingRef.current?.setColorAt(edgeIndex, new THREE.Color(presentation.bindingColor));
+        if (presentation.hasBinding) {
+          bindingRef.current?.setColorAt((bindings[index] - bindings[start]) * 2 + side, new THREE.Color(presentation.bindingColor));
+        }
       }
     });
-    if (rollRef.current?.instanceColor) rollRef.current.instanceColor.needsUpdate = true;
-    if (looseLeafRef.current?.instanceColor) looseLeafRef.current.instanceColor.needsUpdate = true;
-    if (rodRef.current?.instanceColor) rodRef.current.instanceColor.needsUpdate = true;
-    if (cordRef.current?.instanceColor) cordRef.current.instanceColor.needsUpdate = true;
-    if (windingRef.current?.instanceColor) windingRef.current.instanceColor.needsUpdate = true;
-    if (innerWindingRef.current?.instanceColor) innerWindingRef.current.instanceColor.needsUpdate = true;
-    if (knobRef.current?.instanceColor) knobRef.current.instanceColor.needsUpdate = true;
-    if (bindingRef.current?.instanceColor) bindingRef.current.instanceColor.needsUpdate = true;
-  }, [books, transforms, highlights, world.scene.secondary]);
+    for (const { refs } of batches) {
+      for (const { current } of Object.values(refs)) {
+        if (current?.instanceColor) current.instanceColor.needsUpdate = true;
+      }
+    }
+  }, [batches, bindings, books, leaves, slots, transforms, highlights, world.scene.secondary]);
   useEffect(() => () => {
     cylinder.dispose();
     rod.dispose();
@@ -161,6 +174,8 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       const hidden = book.id === selectedBookId;
       const targetOut = book.id === hoveredId ? 0.2 : highlights.has(book.id) ? 0.06 : 0;
       if (!motion.update(index, targetOut, hidden, delta)) return;
+      const { start, refs: { rollRef, rodRef, windingRef, innerWindingRef, looseLeafRef, knobRef, cordRef, bindingRef } } = slots[index];
+      const local = index - start;
       const visibility = hidden ? 0.0001 : 1;
       const { presentation, diameter } = transform;
       const depth = presentation.depth;
@@ -170,19 +185,20 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       quaternion.setFromEuler(euler.set(0, transform.rotationY, presentation.tilt, "YXZ"));
       scale.set(diameter * visibility, diameter * visibility, depth * visibility);
       matrix.compose(position, quaternion, scale);
-      rollRef.current?.setMatrixAt(index, matrix);
+      rollRef.current?.setMatrixAt(local, matrix);
 
-      const leafVisibility = presentation.hasLooseWrap && !hidden ? 1 : 0.0001;
-      scale.set(diameter * 1.025 * leafVisibility, diameter * 1.025 * leafVisibility, depth * presentation.looseWrapLength * leafVisibility);
-      matrix.compose(position, quaternion, scale);
-      looseLeafRef.current?.setMatrixAt(index, matrix);
+      if (presentation.hasLooseWrap) {
+        scale.set(diameter * 1.025 * visibility, diameter * 1.025 * visibility, depth * presentation.looseWrapLength * visibility);
+        matrix.compose(position, quaternion, scale);
+        looseLeafRef.current?.setMatrixAt(leaves[index] - leaves[start], matrix);
+      }
 
       scale.set(presentation.rodRadius * visibility, presentation.rodRadius * visibility, (depth + presentation.rodExtension) * visibility);
       matrix.compose(position, quaternion, scale);
-      rodRef.current?.setMatrixAt(index, matrix);
+      rodRef.current?.setMatrixAt(local, matrix);
 
       for (const side of [-1, 1]) {
-        const detailIndex = index * 2 + (side > 0 ? 1 : 0);
+        const detailIndex = local * 2 + (side > 0 ? 1 : 0);
         position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess + side * (depth / 2 + 0.009));
         position.y += presentation.verticalOffset;
         scale.set(diameter * presentation.windingScale * visibility, diameter * presentation.windingScale * visibility, presentation.windingDepth * visibility);
@@ -196,12 +212,14 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
         matrix.compose(position, quaternion, scale);
         knobRef.current?.setMatrixAt(detailIndex, matrix);
 
-        const bindingVisibility = presentation.hasBinding && !hidden ? 1 : 0.0001;
-        position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess + side * depth * presentation.bindingPosition);
-        position.y += presentation.verticalOffset;
-        scale.set(diameter * 1.035 * bindingVisibility, diameter * 1.035 * bindingVisibility, diameter * 1.035 * bindingVisibility);
-        matrix.compose(position, quaternion, scale);
-        bindingRef.current?.setMatrixAt(detailIndex, matrix);
+        if (presentation.hasBinding) {
+          position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess + side * depth * presentation.bindingPosition);
+          position.y += presentation.verticalOffset;
+          scale.setScalar(diameter * 1.035 * visibility);
+          matrix.compose(position, quaternion, scale);
+          const ring = (bindings[index] - bindings[start]) * 2 + (side > 0 ? 1 : 0);
+          bindingRef.current?.setMatrixAt(ring, matrix);
+        }
       }
 
       const frontOffset = motion.offsets[index] + depth / 2 + 0.105;
@@ -210,7 +228,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       position.y = transform.position.y - diameter / 2 - tag.cord / 2 + 0.01;
       scale.set(0.012 * visibility, tag.cord * visibility, 0.012 * visibility);
       matrix.compose(position, quaternion, scale);
-      cordRef.current?.setMatrixAt(index, matrix);
+      cordRef.current?.setMatrixAt(local, matrix);
 
       position.copy(transform.position).addScaledVector(transform.front, frontOffset + 0.008);
       position.y = tagCenterY;
@@ -220,14 +238,16 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       const page = pages[pageIndex];
       tagRefs.current[pageIndex]?.setMatrixAt(index - page.offset, matrix);
     });
-    motion.upload(rollRef.current);
-    motion.upload(looseLeafRef.current);
-    motion.upload(rodRef.current);
-    motion.upload(windingRef.current, 2);
-    motion.upload(innerWindingRef.current, 2);
-    motion.upload(knobRef.current, 2);
-    motion.upload(cordRef.current);
-    motion.upload(bindingRef.current, 2);
+    for (const { start, refs } of batches) {
+      motion.upload(refs.rollRef.current, 1, start);
+      motion.upload(refs.rodRef.current, 1, start);
+      motion.upload(refs.windingRef.current, 2, start);
+      motion.upload(refs.innerWindingRef.current, 2, start);
+      motion.upload(refs.looseLeafRef.current, 1, start, leaves);
+      motion.upload(refs.knobRef.current, 2, start);
+      motion.upload(refs.cordRef.current, 1, start);
+      motion.upload(refs.bindingRef.current, 2, start, bindings);
+    }
     tagRefs.current.forEach((mesh, i) => motion.upload(mesh, 1, pages[i].offset));
   });
 
@@ -263,7 +283,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       const rect = gl.domElement.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), camera);
-      const targets = [...tagRefs.current, rollRef.current].filter((target): target is THREE.InstancedMesh => Boolean(target));
+      const targets = [...tagRefs.current, ...batches.map(batch => batch.refs.rollRef.current)].filter((target): target is THREE.InstancedMesh => Boolean(target));
       const hit = ray.intersectObjects(targets, false).find((entry) => typeof entry.instanceId === "number");
       const offset = Number(hit?.object.userData.bookIndexOffset || 0);
       const book = typeof hit?.instanceId === "number" ? books[offset + hit.instanceId] : undefined;
@@ -279,42 +299,50 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [books, camera, gl.domElement, onSelectBook]);
+  }, [batches, books, camera, gl.domElement, onSelectBook]);
 
   const selectedBook = books.find((book) => book.id === selectedBookId);
   return (
     <group>
-      <instancedMesh ref={rollRef} args={[cylinder, undefined, books.length]} frustumCulled={false} castShadow={quality === "cinematic"} receiveShadow onPointerOver={handleOver} onPointerOut={handleOut} userData={{ bookIndexOffset: 0 }}>
-        <meshPhysicalMaterial map={papyrusMap} normalMap={papyrusNormal} normalScale={new THREE.Vector2(0.88, 0.88)} roughnessMap={papyrusRoughness} emissiveMap={papyrusMap} emissive="#d9ae70" emissiveIntensity={0.1} vertexColors roughness={0.94} clearcoat={0.002} sheen={0.12} sheenColor="#f4d7a1" envMapIntensity={0.42} side={THREE.DoubleSide} />
-      </instancedMesh>
-      <instancedMesh ref={looseLeafRef} args={[looseLeaf, undefined, books.length]} frustumCulled={false} castShadow={quality === "cinematic"}>
-        <meshPhysicalMaterial map={papyrusMap} normalMap={papyrusNormal} normalScale={new THREE.Vector2(0.95, 0.95)} roughnessMap={papyrusRoughness} emissiveMap={papyrusMap} emissive="#e3bd80" emissiveIntensity={0.11} vertexColors roughness={0.97} sheen={0.1} sheenColor="#f2d49d" envMapIntensity={0.38} side={THREE.DoubleSide} />
-      </instancedMesh>
-      <instancedMesh ref={rodRef} args={[rod, undefined, books.length]} frustumCulled={false} castShadow={quality === "cinematic"}>
-        <meshStandardMaterial vertexColors roughness={0.52} />
-      </instancedMesh>
-      <instancedMesh ref={windingRef} args={[winding, undefined, books.length * 2]} frustumCulled={false} castShadow={quality === "cinematic"}>
-        <meshStandardMaterial map={windingTexture} vertexColors color="#fff7df" emissiveMap={windingTexture} emissive="#fff0cc" emissiveIntensity={0.22} roughness={0.97} side={THREE.DoubleSide} />
-      </instancedMesh>
-      <instancedMesh ref={innerWindingRef} args={[winding, undefined, books.length * 2]} frustumCulled={false}>
-        <meshStandardMaterial vertexColors color="#fff0c6" emissive="#f6d69a" emissiveIntensity={0.16} roughness={0.98} />
-      </instancedMesh>
-      <instancedMesh ref={knobRef} args={[knob, undefined, books.length * 2]} frustumCulled={false} castShadow={quality === "cinematic"}>
-        <meshStandardMaterial vertexColors roughness={0.48} />
-      </instancedMesh>
-      <instancedMesh ref={cordRef} args={[cord, undefined, books.length]} frustumCulled={false}>
-        <meshStandardMaterial vertexColors roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={bindingRef} args={[binding, undefined, books.length * 2]} frustumCulled={false} castShadow={quality === "cinematic"}>
-        <meshStandardMaterial vertexColors roughness={1} />
-      </instancedMesh>
+      {batches.map(({ start, count, bounds, selection, refs }) => (
+        <group key={start}>
+          <instancedMesh ref={refs.rollRef} args={[cylinder, undefined, count]} boundingSphere={bounds} castShadow={quality === "cinematic"} receiveShadow onPointerOver={handleOver} onPointerOut={handleOut} userData={selection}>
+            <meshPhysicalMaterial map={papyrusMap} normalMap={papyrusNormal} normalScale={new THREE.Vector2(0.88, 0.88)} roughnessMap={papyrusRoughness} emissiveMap={papyrusMap} emissive="#d9ae70" emissiveIntensity={0.1} vertexColors roughness={0.94} clearcoat={0.002} sheen={0.12} sheenColor="#f4d7a1" envMapIntensity={0.42} side={THREE.DoubleSide} />
+          </instancedMesh>
+          {leaves[start + count] > leaves[start] && (
+            <instancedMesh ref={refs.looseLeafRef} args={[looseLeaf, undefined, leaves[start + count] - leaves[start]]} boundingSphere={bounds} castShadow={quality === "cinematic"}>
+              <meshPhysicalMaterial map={papyrusMap} normalMap={papyrusNormal} normalScale={new THREE.Vector2(0.95, 0.95)} roughnessMap={papyrusRoughness} emissiveMap={papyrusMap} emissive="#e3bd80" emissiveIntensity={0.11} vertexColors roughness={0.97} sheen={0.1} sheenColor="#f2d49d" envMapIntensity={0.38} side={THREE.DoubleSide} />
+            </instancedMesh>
+          )}
+          <instancedMesh ref={refs.rodRef} args={[rod, undefined, count]} boundingSphere={bounds} castShadow={quality === "cinematic"}>
+            <meshStandardMaterial vertexColors roughness={0.52} />
+          </instancedMesh>
+          <instancedMesh ref={refs.windingRef} args={[winding, undefined, count * 2]} boundingSphere={bounds} castShadow={quality === "cinematic"}>
+            <meshStandardMaterial map={windingTexture} vertexColors color="#fff7df" emissiveMap={windingTexture} emissive="#fff0cc" emissiveIntensity={0.22} roughness={0.97} side={THREE.DoubleSide} />
+          </instancedMesh>
+          <instancedMesh ref={refs.innerWindingRef} args={[winding, undefined, count * 2]} boundingSphere={bounds}>
+            <meshStandardMaterial vertexColors color="#fff0c6" emissive="#f6d69a" emissiveIntensity={0.16} roughness={0.98} />
+          </instancedMesh>
+          <instancedMesh ref={refs.knobRef} args={[knob, undefined, count * 2]} boundingSphere={bounds} castShadow={quality === "cinematic"}>
+            <meshStandardMaterial vertexColors roughness={0.48} />
+          </instancedMesh>
+          <instancedMesh ref={refs.cordRef} args={[cord, undefined, count]} boundingSphere={bounds}>
+            <meshStandardMaterial vertexColors roughness={1} />
+          </instancedMesh>
+          {bindings[start + count] > bindings[start] && (
+            <instancedMesh ref={refs.bindingRef} args={[binding, undefined, (bindings[start + count] - bindings[start]) * 2]} boundingSphere={bounds} castShadow={quality === "cinematic"}>
+              <meshStandardMaterial vertexColors roughness={1} />
+            </instancedMesh>
+          )}
+        </group>
+      ))}
       {pages.map((page, index) => (
         <instancedMesh
           key={page.offset}
           ref={(mesh) => { tagRefs.current[index] = mesh; }}
           args={[page.geometry, page.material, page.books.length]}
-          userData={{ bookIndexOffset: page.offset }}
-          frustumCulled={false}
+          userData={{ bookIds, bookIndexOffset: page.offset }}
+          boundingSphere={allBounds}
           onPointerOver={handleOver}
           onPointerOut={handleOut}
         />

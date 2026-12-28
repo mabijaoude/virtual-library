@@ -1,9 +1,10 @@
 import { Canvas, type ThreeEvent, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, RoundedBox, useTexture } from "@react-three/drei";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRef, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { reticleBookId, shelfBatches } from "./shelfBatches";
 import { bookGeometry } from "./bookGeometry";
 import { CollectionMotion } from "./collectionMotion";
 import { bookAtlasLayout } from "../bookAtlas";
@@ -558,7 +559,7 @@ function SceneTelemetry({ active, bookCount, shelfCount, world, quality, quality
   return null;
 }
 
-function BookCollection({ books, world, selectedBookId, quality, highlights, onSelectBook, onHoverBook, labelsEnabled, onLabelsReady }: {
+function BookCollection({ books: source, world, selectedBookId, quality, highlights, onSelectBook, onHoverBook, labelsEnabled, onLabelsReady }: {
   books: Book[];
   world: WorldDefinition;
   selectedBookId?: string;
@@ -570,20 +571,18 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
   onLabelsReady: () => void;
 }) {
   const { camera, gl } = useThree();
-  const bodyRef = useRef<THREE.InstancedMesh>(null);
+  const { books, batches, slots, allBounds, transforms, bookIds } = useMemo(() =>
+    shelfBatches(source, world, () => createRef<THREE.InstancedMesh>()), [source, world]);
   const labelRef = useRef<THREE.InstancedMesh>(null);
   const [hoveredId, setHoveredId] = useState<string>();
   const bookPointer = useRef<{ pointerId: number; origin: { x: number; y: number } } | undefined>(undefined);
-  const instanceBoundsDirty = useRef(true);
   const scratch = useMemo(() => ({ matrix: new THREE.Matrix4(), quaternion: new THREE.Quaternion(), euler: new THREE.Euler(), position: new THREE.Vector3(), scale: new THREE.Vector3() }), []);
   const labelAtlas = useBookLabelAtlas(books, world, labelsEnabled, gl.capabilities.maxTextureSize);
   const populated = books.length >= 16;
   const bodyGeometry = useMemo(() => bookGeometry(populated), [populated]);
-  const selection = useMemo(() => ({ bookIds: books.map(book => book.id), bookIndexOffset: 0 }), [books]);
-  const transforms = useMemo(() => books.map((book) => resolveBookTransform(book.placement, world)), [books, world]);
+  const selection = useMemo(() => ({ bookIds, bookIndexOffset: 0 }), [bookIds]);
 
   const motion = useMemo(() => new CollectionMotion(books.length), [books.length, labelAtlas, transforms]);
-  useLayoutEffect(() => { instanceBoundsDirty.current = true; }, [motion]);
   useLayoutEffect(() => { motion.active = true; }, [highlights, hoveredId, selectedBookId, motion]);
 
   useEffect(() => {
@@ -594,8 +593,9 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
     gl.domElement.dataset.spineAtlasDimensions = labelAtlas ? String(labelAtlas.atlas.texture.userData.atlasDimensions || "unknown") : "pending";
     gl.domElement.dataset.spineAtlasTileDimensions = labelAtlas ? String(labelAtlas.atlas.texture.userData.atlasTileDimensions || "unknown") : "pending";
     gl.domElement.dataset.interactiveBooks = String(books.length);
-    gl.domElement.dataset.bookFrustumCulling = "disabled";
-  }, [books.length, gl.domElement, labelAtlas, world]);
+    gl.domElement.dataset.bookFrustumCulling = batches.length > 1 ? "bay" : "collection";
+    gl.domElement.dataset.bookBoundsWorld = world.id;
+  }, [batches, books.length, gl.domElement, labelAtlas, world]);
   useEffect(() => {
     if (labelsEnabled && labelAtlas) onLabelsReady();
   }, [labelAtlas, labelsEnabled, onLabelsReady]);
@@ -610,15 +610,18 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
     return () => gl.domElement.removeEventListener("webglcontextrestored", restoreAtlas);
   }, [gl.domElement, labelAtlas]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     books.forEach((book, index) => {
       const base = new THREE.Color(world.scene.bookPalette[hashString(book.id) % world.scene.bookPalette.length]);
       const strength = highlights.get(book.id) || 0;
       if (strength) base.lerp(new THREE.Color(world.scene.secondary), 0.24 + strength * 0.46);
-      bodyRef.current?.setColorAt(index, base);
+      const batch = slots[index];
+      batch.refs.current?.setColorAt(index - batch.start, base);
     });
-    if (bodyRef.current?.instanceColor) bodyRef.current.instanceColor.needsUpdate = true;
-  }, [books, highlights, world]);
+    for (const { refs } of batches) {
+      if (refs.current?.instanceColor) refs.current.instanceColor.needsUpdate = true;
+    }
+  }, [batches, books, highlights, slots, world]);
 
   useEffect(() => () => bodyGeometry.dispose(), [bodyGeometry]);
 
@@ -636,22 +639,15 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       const visibility = hidden ? 0.0001 : 1;
       scale.set(transform.width * visibility, book.placement.height * visibility, book.placement.depth * visibility);
       matrix.compose(position, quaternion, scale);
-      bodyRef.current?.setMatrixAt(index, matrix);
+      const batch = slots[index];
+      batch.refs.current?.setMatrixAt(index - batch.start, matrix);
       position.addScaledVector(transform.front, book.placement.depth / 2 + 0.018);
       scale.set(transform.width * 0.93 * visibility, book.placement.height * 0.96 * visibility, 1);
       matrix.compose(position, quaternion, scale);
       labelRef.current?.setMatrixAt(index, matrix);
     });
-    motion.upload(bodyRef.current);
+    for (const batch of batches) motion.upload(batch.refs.current, 1, batch.start);
     motion.upload(labelRef.current);
-    if (instanceBoundsDirty.current && bodyRef.current && labelRef.current) {
-      bodyRef.current.computeBoundingBox();
-      bodyRef.current.computeBoundingSphere();
-      labelRef.current.computeBoundingBox();
-      labelRef.current.computeBoundingSphere();
-      instanceBoundsDirty.current = false;
-      gl.domElement.dataset.bookBoundsWorld = world.id;
-    }
   });
 
   const bookForEvent = (event: ThreeEvent<PointerEvent>) => {
@@ -691,7 +687,7 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       );
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(pointer, camera);
-      const targets = [labelRef.current, bodyRef.current].filter((target): target is THREE.InstancedMesh => Boolean(target));
+      const targets = [labelRef.current, ...batches.map(batch => batch.refs.current)].filter((target): target is THREE.InstancedMesh => Boolean(target));
       const hit = raycaster.intersectObjects(targets, false).find((intersection) => typeof intersection.instanceId === "number");
       const offset = Number(hit?.object.userData.bookIndexOffset || 0);
       const book = typeof hit?.instanceId === "number" ? books[offset + hit.instanceId] : undefined;
@@ -709,31 +705,34 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [books, camera, gl.domElement, onSelectBook]);
+  }, [batches, books, camera, gl.domElement, onSelectBook]);
 
 
   const selectedBook = books.find((book) => book.id === selectedBookId);
   return (
     <group>
-      <instancedMesh
-        ref={bodyRef}
-        args={[bodyGeometry, undefined, books.length]}
-        userData={selection}
-        frustumCulled={false}
-        castShadow={quality === "cinematic"}
-        receiveShadow
-        onPointerOver={handleOver}
-        onPointerOut={handleOut}
-      >
-        <BookLeatherMaterial enabled={labelsEnabled} />
-      </instancedMesh>
+      {batches.map(batch => (
+        <instancedMesh
+          key={batch.start}
+          ref={batch.refs}
+          args={[bodyGeometry, undefined, batch.count]}
+          userData={batch.selection}
+          boundingSphere={batch.bounds}
+          castShadow={quality === "cinematic"}
+          receiveShadow
+          onPointerOver={handleOver}
+          onPointerOut={handleOut}
+        >
+          <BookLeatherMaterial enabled={labelsEnabled} />
+        </instancedMesh>
+      ))}
       {labelAtlas && (
         <instancedMesh
           key={`${world.id}:${books.length}`}
           ref={labelRef}
           args={[labelAtlas.geometry, labelAtlas.material, books.length]}
           userData={selection}
-          frustumCulled={false}
+          boundingSphere={allBounds}
           onPointerOver={handleOver}
           onPointerOut={handleOut}
         />
@@ -1046,9 +1045,8 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
       if (key === "e" && document.pointerLockElement === gl.domElement) {
         const raycaster = new THREE.Raycaster();
         raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-        const hit = raycaster.intersectObjects(scene.children, true).find((intersection) => Boolean(intersection.object.userData.bookId || intersection.object.userData.bookIds));
-        const id = hit?.object.userData.bookId || (typeof hit?.instanceId === "number" ? hit.object.userData.bookIds?.[hit.instanceId] : undefined);
-        const book = booksById.get(String(id || ""));
+        const id = reticleBookId(scene, raycaster);
+        const book = id ? booksById.get(id) : undefined;
         if (book) { document.exitPointerLock?.(); onSelectBook(book); }
       }
       keys.current.add(key);

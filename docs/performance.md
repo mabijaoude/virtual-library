@@ -28,7 +28,7 @@ The canvas exposes measured draw submissions across all passes, triangles, geome
 
 Large books are fetched concurrently with metadata, tokenized in a worker, sanitized section by section, and rendered through section virtualization. Reader requests are abortable and successful content uses a two-book/20 MiB LRU.
 
-The shelves share instanced frame parts by finish. Populated collections reuse indexed cover geometry, including the curved spine and its texture seams. A hover or selection uploads only the changed range of instance transforms, including scroll ends and label pages. Idle collections skip this work.
+The shelves share instanced frame parts by finish. Populated collections reuse indexed cover geometry, including the curved spine and its texture seams. A hover or selection uploads only the changed range of instance transforms, including scroll ends and label pages. Idle collections skip this work. At 140 books, covers and papyrus parts split into batches by case. The renderer skips cases outside the field of view and draws only the bindings and loose wraps present on the scrolls. The spine atlas and the order of the catalogue stay intact.
 
 Book spine labels are packed into one canvas atlas and rendered with one instanced mesh. A single renderer survives room transitions. Model clones share tuned materials within each room, while source models use a bounded two-room cache with delayed eviction. Shelf and furnishing materials load only the families required by the active room. Procedural ambience starts only when requested, follows the camera, and stops while reading or when the tab is hidden.
 

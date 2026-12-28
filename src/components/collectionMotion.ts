@@ -1,5 +1,14 @@
 import { MathUtils, type InstancedMesh } from "three";
 
+// Each entry is the number of matching items BEFORE that slot. The last
+// entry gives the total, and any contiguous shelf span maps to a span of
+// compact instances even when neither endpoint has the optional detail.
+export function packedOffsets<T>(items: T[], present: (item: T) => boolean) {
+  const offsets = new Uint32Array(items.length + 1);
+  items.forEach((item, index) => { offsets[index + 1] = offsets[index] + Number(present(item)); });
+  return offsets;
+}
+
 // Shelf order is also the pointer hit index. Keep it stable and update the
 // changed span of each instance buffer, even for multi-part scrolls and
 // labels that live on different atlas pages.
@@ -33,13 +42,25 @@ export class CollectionMotion {
     return true;
   }
 
-  upload(mesh: InstancedMesh | null, copies = 1, pageStart = 0) {
-    if (!mesh) return;
-    const start = Math.max(0, this.first - pageStart) * copies;
-    const end = Math.min(mesh.count, (this.last + 1 - pageStart) * copies);
+  upload(mesh: InstancedMesh | null, copies = 1, pageStart = 0, offsets?: Uint32Array) {
+    if (!mesh || this.last < pageStart) return;
+    const base = offsets ? offsets[pageStart] : pageStart;
+    const first = offsets ? offsets[this.first] : this.first;
+    const limit = offsets ? offsets[this.last + 1] : this.last + 1;
+    const start = Math.max(0, first - base) * copies;
+    const end = Math.min(mesh.count, (limit - base) * copies);
     if (end <= start) return;
     const matrices = mesh.instanceMatrix;
-    matrices.addUpdateRange(16 * start, 16 * (end - start));
+    // A culled bay can accumulate updates before the next GPU upload.
+    // Keep one pending span and include any earlier unrendered changes.
+    const pending = matrices.updateRanges[0];
+    if (pending) {
+      const high = Math.max(pending.start + pending.count, end * 16);
+      pending.start = Math.min(pending.start, start * 16);
+      pending.count = high - pending.start;
+    } else {
+      matrices.addUpdateRange(16 * start, 16 * (end - start));
+    }
     matrices.needsUpdate = true;
   }
 }
