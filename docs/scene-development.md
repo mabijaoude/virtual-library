@@ -48,10 +48,13 @@ The chained atlas is part of the architecture. For changes to the lectern, coord
 ## Moving assemblies
 
 - Use `RoomClock` for local effects. Its seconds hold steady during a motion pause. Keep a stable uniform across the compact and detailed models so upgrading does not reset the weather.
+- Bind a live shader clock with `<shaderMaterial uniforms-time={time} ... />`. Fiber copies the wrappers in `uniforms={{ time }}`, leaving the shader with the initial number. Keep static uniforms in the map and omit the live key.
 - Use `rigidMovement` or `pivotMovement` for rigid meshes. The model loader may quantize coordinates and rotate parents. Bind each moving node in room space. Check its actual name in the packed model, as materials may be shared with a different node.
 - The Art Deco clock reads one local wall time for all four faces. It holds its pose when paused. Its enamel register runs on room time.
 - The gull study is part of the Alexandria working file. Exporting that room also writes the compact wing and body data in `src/worlds/seabird.json`. Keep it in sync when changing the study.
 - Compare moving and paused frames from a stationary camera. Walk around the assembly in both tiers, approach from an angle, then return after switching rooms. Check that attached hardware and shadows follow the same motion.
+
+With the [browser benchmark prerequisites](performance.md) installed, run `python scripts/check-room-motion.py http://127.0.0.1:4173` against the preview build. It checks the time values sent to individual WebGL programs at the entrance and main viewpoint, then pauses and resumes each room. Use `--rooms heritage --quality lite` for a single pass. A changing glow can hide a frozen flame in a whole-frame comparison.
 
 ## Rebuild the architecture
 

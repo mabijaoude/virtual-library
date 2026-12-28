@@ -136,10 +136,9 @@ function steamGeometry() {
 export function MillSteam() {
   const time = useContext(RoomClock);
   const geometry = useMemo(steamGeometry, []);
-  const uniforms = useMemo(() => ({ time }), [time]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh name="Steam above the service bridges" geometry={geometry} raycast={() => null}>
-    <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} forceSinglePass uniforms={uniforms}
+    <shaderMaterial transparent depthWrite={false} side={THREE.DoubleSide} forceSinglePass uniforms-time={time}
       vertexShader={`
         attribute vec2 source;
         varying vec4 tube;

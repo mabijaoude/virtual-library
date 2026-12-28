@@ -1,4 +1,4 @@
-import { useContext, useMemo } from "react";
+import { useContext } from "react";
 import * as THREE from "three";
 import { agedMetal, leather, limestone, walnut } from "./atelierFinishes";
 import { finishMaterial } from "./surfaceFinish";
@@ -76,12 +76,11 @@ const flames = `
 
 export function Hearth({ quality }: { quality: ResolvedQuality }) {
   const seconds = useContext(RoomClock);
-  const uniforms = useMemo(() => ({ seconds }), [seconds]);
   return (
     <mesh position={[0, 1.48, -9.47]} raycast={() => null} renderOrder={2}>
       <boxGeometry args={[1.82, 1.38, .348]} />
       <shaderMaterial
-        transparent depthWrite={false} uniforms={uniforms} toneMapped={false}
+        transparent depthWrite={false} uniforms-seconds={seconds} toneMapped={false}
         defines={{ STEPS: quality === "lite" ? 9 : quality === "cinematic" ? 16 : 12 }}
         vertexShader={`varying vec3 entry;
           void main() {

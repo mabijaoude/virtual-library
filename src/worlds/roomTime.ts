@@ -5,6 +5,8 @@ import { useFrame } from "@react-three/fiber";
 export type RoomTime = { value: number };
 export type Movement = (seconds: number) => void;
 export type SurfaceMotion = (material: THREE.MeshStandardMaterial, time: RoomTime, object: THREE.Mesh) => void | Movement;
+// Fiber copies the wrappers in a JSX uniforms map. Bind the live clock directly
+// (e.g. uniforms-time={time}) so the shader sees frame updates without a render.
 export const RoomClock = createContext<RoomTime>({ value: 0 });
 
 // A stable shader uniform shared by moving surfaces and objects. Stop at the

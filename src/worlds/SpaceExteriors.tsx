@@ -370,13 +370,13 @@ export function DeepSpaceExterior({ world, quality }: {
   const flights = useMemo(() => {
     const spec = ARKSHIP_EXTERIOR_DESIGN;
     const uniforms = (velocity: number) => ({
-      velocity: { value: velocity }, density: { value: density }, time, planet,
+      velocity: { value: velocity }, density: { value: density }, planet,
       pulse: { value: spec.travelPulseStrength }, period: { value: spec.travelPulseSeconds }
     });
     return { motes: uniforms(spec.nearFieldSpeed), trails: uniforms(spec.travelStreakSpeed) };
-  }, [density, planet, time]);
+  }, [density, planet]);
   const planetRef = useRef<THREE.Group>(null);
-  const clouds = useMemo(() => ({ bands: { value: maps.planet }, drift: { value: 0 } }), [maps.planet]);
+  const clouds = useMemo(() => ({ bands: { value: maps.planet } }), [maps.planet]);
   const nebulaNear = useRef<THREE.Mesh>(null);
   const nebulaFar = useRef<THREE.Mesh>(null);
 
@@ -386,7 +386,6 @@ export function DeepSpaceExterior({ world, quality }: {
       const design = ARKSHIP_EXTERIOR_DESIGN;
       planetPosition(t, design.planetPassSeconds, design.planetStartPhase, planetRef.current.position);
       planet.value.copy(planetRef.current.position);
-      clouds.drift.value = t * .002;
     }
     if (nebulaNear.current) nebulaNear.current.position.x = -34 + Math.sin(t * 0.018) * 18;
     if (nebulaFar.current) nebulaFar.current.position.x = 24 - Math.sin(t * 0.011) * 9;
@@ -423,7 +422,7 @@ export function DeepSpaceExterior({ world, quality }: {
       <group ref={planetRef} position={[0, 25, -250]} scale={1.48} rotation={[-.31, 0, -.22]}>
         <mesh renderOrder={-3}>
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
-          <shaderMaterial vertexShader={cloudVertex} fragmentShader={cloudSurface} uniforms={clouds} toneMapped={false} />
+          <shaderMaterial vertexShader={cloudVertex} fragmentShader={cloudSurface} uniforms={clouds} uniforms-time={time} toneMapped={false} />
         </mesh>
         <mesh scale={1.038} renderOrder={-2}>
           <sphereGeometry args={[18, ARKSHIP_EXTERIOR_DESIGN.planetWidthSegments[quality], ARKSHIP_EXTERIOR_DESIGN.planetHeightSegments[quality]]} />
@@ -440,11 +439,11 @@ export function DeepSpaceExterior({ world, quality }: {
         <directionalLight position={[34, -12, 18]} color="#715c8e" intensity={0.32} />
       </group>
       <mesh geometry={travelStreaks.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
-        <shaderMaterial uniforms={flights.trails} defines={{ TRAIL: 1 }} vertexShader={flightVertex} fragmentShader={flightFragment}
+        <shaderMaterial uniforms={flights.trails} uniforms-time={time} defines={{ TRAIL: 1 }} vertexShader={flightVertex} fragmentShader={flightFragment}
           vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       <points geometry={nearField.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
-        <shaderMaterial uniforms={flights.motes} vertexShader={flightVertex} fragmentShader={flightFragment}
+        <shaderMaterial uniforms={flights.motes} uniforms-time={time} vertexShader={flightVertex} fragmentShader={flightFragment}
           transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
       <ArkshipExteriorHull world={world} />

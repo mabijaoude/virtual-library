@@ -5,6 +5,7 @@ import { resolvePlanarCollisions } from "../navigation";
 import { AssetWorld } from "./AssetWorld";
 import RenaissanceWorld from "./renaissance";
 import { RENAISSANCE_GARDEN } from "./renaissanceGardenDesign";
+import { advanceRoomTime } from "./roomTime";
 import { getShelfKitDimensions } from "./shared";
 import { getShelfTop } from "./layout";
 import { getWorld } from "./registry";
@@ -12,12 +13,13 @@ import { mountTestScene, sceneMeshes, sceneParts, type SceneTestHooks } from "./
 import type { ResolvedQuality } from "./types";
 
 const hooks = vi.hoisted(() => ({
+  clock: { value: 0 },
   effects: [] as SceneTestHooks["effects"], frames: [] as SceneTestHooks["frames"],
   requests: [] as string[], textures: new Map<string, THREE.Texture>()
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
-  useContext: () => ({ value: 0 }),
+  useContext: () => hooks.clock,
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
   useLayoutEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); }
@@ -67,6 +69,7 @@ function mountGarden(quality: ResolvedQuality = "lite") {
 }
 
 afterEach(() => {
+  hooks.clock.value = 0;
   mounted.splice(0).forEach((scene) => scene.dispose());
   hooks.textures.forEach((texture) => texture.dispose());
   hooks.textures.clear();
@@ -86,10 +89,14 @@ it.each([false, true])("mounts both fountain basins and respects reduced motion 
   expect(drops.map(m => m.count)).toEqual([64, 64]);
   expect(pools).toHaveLength(2);
   const matrices = drops.map(m => m.instanceMatrix.array.slice());
-  scene.step(0.12, 0.12);
+  advanceRoomTime(hooks.clock, 0.06, reducedMotion);
+  scene.step(0.06, 0.06);
   for (const [i, pool] of pools.entries()) {
-    const time = (pool.material as THREE.ShaderMaterial).uniforms.time.value;
-    expect(time).toBeCloseTo(reducedMotion ? 0 : 0.12);
+    for (const mesh of [pool, streams[i]]) {
+      const time = (mesh.material as THREE.ShaderMaterial).uniforms.time;
+      expect(time).toBe(hooks.clock);
+      expect(time.value).toBeCloseTo(reducedMotion ? 0 : 0.06);
+    }
     const moved = drops[i].instanceMatrix.array.some((n, j) => n !== matrices[i][j]);
     expect(moved).toBe(!reducedMotion);
   }

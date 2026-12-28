@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { FLOWS, SPILLWAYS, streamPoint } from "./fountainFlow";
+import { RoomClock } from "./roomTime";
 
 const tau = Math.PI * 2;
 const waterVertex = `
@@ -82,8 +83,9 @@ const jetFragment = `
 function Cascade({ flow, reducedMotion }: { flow: typeof FLOWS[number]; reducedMotion: boolean }) {
   const streams = useRef<THREE.InstancedMesh>(null);
   const drops = useRef<THREE.InstancedMesh>(null);
+  const time = useContext(RoomClock);
   const uniforms = useMemo(() => ({
-    landing: { value: flow.landing }, time: { value: 0 }, radius: { value: flow.pool },
+    landing: { value: flow.landing }, radius: { value: flow.pool },
     flight: { value: flow.flight }, speedY: { value: flow.speedY }, width: { value: flow.width },
     speedX: { value: (flow.landing - flow.radius) / flow.flight }
   }), [flow]);
@@ -125,21 +127,19 @@ function Cascade({ flow, reducedMotion }: { flow: typeof FLOWS[number]; reducedM
     }
     streams.current.instanceMatrix.needsUpdate = true;
     streams.current.computeBoundingSphere();
-    placeDrops(0);
-  }, [placeDrops]);
-  useFrame((_, delta) => {
-    if (reducedMotion) return;
-    uniforms.time.value += delta;
-    placeDrops(uniforms.time.value);
+    placeDrops(time.value);
+  }, [placeDrops, time]);
+  useFrame(() => {
+    if (!reducedMotion) placeDrops(time.value);
   });
   return <>
     <mesh position-y={flow.level} rotation-x={-Math.PI / 2}>
       <circleGeometry args={[flow.pool, 80]} />
-      <shaderMaterial uniforms={uniforms} vertexShader={waterVertex} fragmentShader={waterFragment} transparent />
+      <shaderMaterial uniforms={uniforms} uniforms-time={time} vertexShader={waterVertex} fragmentShader={waterFragment} transparent />
     </mesh>
     <instancedMesh renderOrder={1} ref={streams} args={[undefined, undefined, SPILLWAYS]}>
       <tubeGeometry args={[path, 28, flow.width, 8, false]} />
-      <shaderMaterial uniforms={uniforms} vertexShader={jetVertex} fragmentShader={jetFragment} transparent depthWrite={false} />
+      <shaderMaterial uniforms={uniforms} uniforms-time={time} vertexShader={jetVertex} fragmentShader={jetFragment} transparent depthWrite={false} />
     </instancedMesh>
     <instancedMesh renderOrder={2} ref={drops} args={[undefined, undefined, SPILLWAYS * 8]} frustumCulled={false}>
       <sphereGeometry args={[1, 5, 4]} />

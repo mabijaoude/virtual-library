@@ -1,4 +1,4 @@
-import { useContext, useMemo } from "react";
+import { useContext } from "react";
 import { RoomClock } from "./roomTime";
 import { useSalonSurfaces } from "./salon";
 import { atmosphere } from "./atmosphere";
@@ -23,13 +23,12 @@ export default function DecoWorld(props: WorldEnvironmentProps) {
 // Eye-facing wisps stay attached to the saucers as the reader walks past.
 function CoffeeService() {
   const time = useContext(RoomClock);
-  const uniforms = useMemo(() => ({ time }), [time]);
   return (
     <>
       {[-1,1].map(side => (
         <mesh key={side} position={[3.648*side,.945,-1.507]} raycast={() => null} renderOrder={2}>
           <planeGeometry args={[.224,.317]} />
-          <shaderMaterial transparent depthWrite={false} uniforms={uniforms}
+          <shaderMaterial transparent depthWrite={false} uniforms-time={time}
             vertexShader={`varying vec2 st; varying float seed;
               void main(){
                 st = uv;

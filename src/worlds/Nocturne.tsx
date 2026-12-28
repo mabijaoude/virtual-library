@@ -34,12 +34,12 @@ const vertex = `
 
 export function RoseLight({ texture, lite }: { texture: THREE.Texture; lite: boolean }) {
   const seconds = useContext(RoomClock);
-  const uniforms = useMemo(() => ({ glassMap: { value: texture }, seconds }), [texture, seconds]);
+  const uniforms = useMemo(() => ({ glassMap: { value: texture } }), [texture]);
   return (
     <group raycast={() => null}>
       <mesh position={[0, .039, -6.38]} rotation-x={-Math.PI/2}>
         <planeGeometry args={[4.4, 4.96]} />
-        <shaderMaterial transparent depthWrite={false} uniforms={uniforms}
+        <shaderMaterial transparent depthWrite={false} uniforms={uniforms} uniforms-seconds={seconds}
           blending={THREE.AdditiveBlending} vertexShader={vertex}
           fragmentShader={cast + `
             void main() {
@@ -55,7 +55,7 @@ export function RoseLight({ texture, lite }: { texture: THREE.Texture; lite: boo
       </mesh>
       {!lite && <mesh position={[0, 4., -8.56]} raycast={() => null}>
         <boxGeometry args={[4.15,7.99,8.87]} />
-        <shaderMaterial side={THREE.BackSide} uniforms={uniforms} transparent
+        <shaderMaterial side={THREE.BackSide} uniforms={uniforms} uniforms-seconds={seconds} transparent
           depthWrite={false} blending={THREE.AdditiveBlending} vertexShader={vertex}
           fragmentShader={cast + `
             void main() {

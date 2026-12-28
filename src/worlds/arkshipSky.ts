@@ -84,7 +84,7 @@ const sunlight = `
 export const cloudSurface = `
   ${sunlight}
   uniform sampler2D bands;
-  uniform float drift;
+  uniform float time;
   varying vec2 st;
   varying vec3 n, eye;
   void main() {
@@ -92,6 +92,7 @@ export const cloudSurface = `
     vec3 sun = normalize(starDirection);
     float diffuse = dot(normal, sun);
     float rim = pow(1. - max(0.,dot(normal,normalize(eye))), 3.);
+    float drift = .002 * time;
     vec2 uv = vec2(fract(st.x + drift), st.y);
     uv.x += .003 * sin(uv.y * 32. - drift*7.);
     uv.y += .006 * sin(uv.x*37.69911 + uv.y*42.) + .0018 * sin(uv.x*113.0973 - uv.y*71.);

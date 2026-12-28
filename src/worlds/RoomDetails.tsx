@@ -206,7 +206,7 @@ function FoundryDetails({ world, reducedMotion }: DetailProps & { reducedMotion:
     <group raycast={() => null}>
       <FoundryFloorCircuit />
       <FoundryRelayWall reducedMotion={reducedMotion} />
-      <SignalGauges reducedMotion={reducedMotion} color={world.scene.accent} />
+      <SignalGauges color={world.scene.accent} />
     </group>
   );
 }
@@ -541,7 +541,7 @@ function PaperCluster({ positions, color, normalMap }: { positions: Array<[numbe
   );
 }
 
-function SignalGauges({ reducedMotion, color }: { reducedMotion: boolean; color: string }) {
+function SignalGauges({ color }: { color: string }) {
   const lights = useRef<THREE.InstancedMesh>(null);
   useEffect(() => {
     if (!lights.current) return;
@@ -554,9 +554,8 @@ function SignalGauges({ reducedMotion, color }: { reducedMotion: boolean; color:
   }, []);
   const time = useContext(RoomClock);
   const uniforms = useMemo(() => ({
-    seconds: reducedMotion ? { value: 0 } : time,
     phosphor: { value: new THREE.Color(color) }
-  }), [color, time, reducedMotion]);
+  }), [color]);
   return (
     <group position={[0, 0.553, 4.006]}>
       <mesh>
@@ -565,7 +564,7 @@ function SignalGauges({ reducedMotion, color }: { reducedMotion: boolean; color:
       </mesh>
       <instancedMesh ref={lights} args={[undefined, undefined, 5]} position={[0, 0, 0.055]}>
         <circleGeometry args={[0.093, 40]} />
-        <shaderMaterial toneMapped={false} uniforms={uniforms}
+        <shaderMaterial toneMapped={false} uniforms={uniforms} uniforms-seconds={time}
           vertexShader={`
             varying vec2 face;
             varying float meter;

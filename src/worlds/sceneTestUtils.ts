@@ -1,4 +1,5 @@
 import { Fragment, isValidElement, type ReactNode } from "react";
+import { applyProps } from "@react-three/fiber";
 import * as THREE from "three";
 
 export type SceneTestHooks = {
@@ -40,9 +41,10 @@ export function mountTestScene(render: () => ReactNode, hooks: SceneTestHooks) {
     if (type === "meshStandardMaterial" || type === "meshBasicMaterial" || type === "meshPhysicalMaterial" || type === "shaderMaterial") {
       const parameters = Object.fromEntries(Object.entries(props).filter(([key, value]) => key !== "children" && value !== undefined));
       ((parent as THREE.Mesh).material as THREE.Material).dispose();
+      // Let Fiber resolve nested shader props such as uniforms-time.
       (parent as THREE.Mesh).material = type === "meshStandardMaterial" ? new THREE.MeshStandardMaterial(parameters)
         : type === "meshPhysicalMaterial" ? new THREE.MeshPhysicalMaterial(parameters)
-          : type === "shaderMaterial" ? new THREE.ShaderMaterial(parameters) : new THREE.MeshBasicMaterial(parameters);
+          : type === "shaderMaterial" ? applyProps(new THREE.ShaderMaterial(), parameters) : new THREE.MeshBasicMaterial(parameters);
       return;
     }
     const object = type === "group" ? new THREE.Group()
