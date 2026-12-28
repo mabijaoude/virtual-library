@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { worldBootManifest } from "../../vite.config";
 import { roomImage } from "./loading";
-import { WORLDS } from "./registry";
+import { portraitPreview, WORLDS } from "./registry";
 
 describe("initial room preloads", () => {
   const plugin = worldBootManifest();
@@ -11,7 +11,7 @@ describe("initial room preloads", () => {
   const html = transform.handler(readFileSync(new URL("../../index.html", import.meta.url), "utf8"));
   const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
 
-  function preloads(search: string, stored?: string, settings: { quality?: string; coarse?: boolean; preview?: boolean; save?: boolean } = {}) {
+  function preloads(search: string, stored?: string, settings: { quality?: string; portrait?: boolean; coarse?: boolean; preview?: boolean; save?: boolean } = {}) {
     const values: Record<string, string | undefined> = {
       "virtual-library:world": stored,
       "virtual-library:quality": settings.quality,
@@ -23,7 +23,7 @@ describe("initial room preloads", () => {
       window: {
         location: { search }, addEventListener() {},
         navigator: { deviceMemory: 8, hardwareConcurrency: 8, connection: { saveData: settings.save } },
-        matchMedia: () => ({ matches: settings.coarse })
+        matchMedia: (query: string) => ({ matches: query.includes("aspect-ratio") ? settings.portrait : settings.coarse })
       },
       localStorage: { getItem: (name: string) => values[name] },
       document: {
@@ -35,12 +35,60 @@ describe("initial room preloads", () => {
     return links;
   }
 
+  it("prioritizes the static catalogue only for its own provider", () => {
+    const custom = worldBootManifest(false).transformIndexHtml as { handler: (html: string) => string };
+    const source = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+    expect(html).toContain('href="/library-manifest.json" crossorigin="anonymous" fetchpriority="high"');
+    expect(custom.handler(source)).not.toContain("/library-manifest.json");
+  });
+
+  it("recovers a failed entry module but leaves recoverable asset errors to the room", () => {
+    const listeners: Record<string, (e: object) => void> = {};
+    const retry = { hidden: true, onclick: () => {} };
+    const elements: Record<string, object> = {
+      "boot-title": {}, "boot-message": {}, "boot-meter": {}, "boot-retry": retry
+    };
+    let reloaded = false;
+    runInNewContext(script, {
+      URLSearchParams,
+      window: {
+        location: { search: "", reload: () => { reloaded = true; } },
+        addEventListener: (name: string, fn: (e: object) => void) => { listeners[name] = fn; }
+      },
+      document: {
+        documentElement: { dataset: {} },
+        getElementById: (id: string) => elements[id],
+        createElement: () => ({ setAttribute() {} }),
+        head: { appendChild() {} }
+      }
+    });
+    listeners.error({ target: { tagName: "LINK" } });
+    expect(retry.hidden).toBe(true);
+    listeners.error({ target: { tagName: "SCRIPT" } });
+    expect(retry.hidden).toBe(false);
+    retry.onclick();
+    expect(reloaded).toBe(true);
+    delete elements["boot-retry"];
+    expect(() => listeners.error({ target: { tagName: "SCRIPT" } })).not.toThrow();
+  });
+
   it("preloads exactly the model and preview URLs used by every runtime world", () => {
     for (const world of WORLDS) {
       const links = preloads(`?world=${world.id}`);
       expect(links.filter((link) => link.as === "fetch").map((link) => link.href)).toEqual([world.assets.fallbackModel]);
       expect(links.map((link) => link.href)).toContain(world.preview);
       if (world.assets.backplate) expect(links.map((link) => link.href)).toContain(world.assets.backplate);
+    }
+  });
+
+  it("requests just the portrait entrance on tall screens, even in catalogue mode", () => {
+    for (const world of WORLDS) {
+      const url = portraitPreview(world.id);
+      const previews = (preview: boolean) => preloads("?world=" + world.id, undefined,
+        { portrait: true, coarse: true, preview }).map(link => link.href).filter(path => path.includes("/previews/"));
+      expect(previews(true)).toEqual([url]);
+      expect(previews(false)).toEqual([url]);
+      expect(existsSync("public" + url.split("?")[0])).toBe(true);
     }
   });
 

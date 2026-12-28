@@ -25,6 +25,7 @@ const standardMotion = {
 } as const;
 
 const staticExterior = { kind: "backplate" } as const;
+export const portraitPreview = (id: WorldId) => `/worlds/previews/portrait/${id}.webp?v=${assetRevisions.portraits[id]}`;
 const worldPreview = (id: WorldId) => `/worlds/previews/${id}.webp?v=${assetRevisions.previews[id]}`;
 const worldAsset = (id: WorldId, path: string) => `${path}?v=${assetRevisions.assets[id]}`;
 

@@ -15,7 +15,9 @@ const STATIC_CAPABILITIES: SearchCapabilities = {
 export function createStaticCatalogProvider(url = "/library-manifest.json"): CatalogProvider {
   return {
     async load(_scopeId, signal) {
-      const response = await fetchWithDeadline(url, {}, { signal, timeoutMs: 2000, retries: 1 });
+      // Let the compact catalogue outrank room textures. On a busy phone
+      // shader preparation can delay delivery even after the response arrives.
+      const response = await fetchWithDeadline(url, { priority: "high" }, { signal, timeoutMs: 8000, retries: 1 });
       if (!response.ok) throw new Error("Library manifest is missing. Run prepare-library first.");
       return response.json() as Promise<LibraryManifest>;
     }

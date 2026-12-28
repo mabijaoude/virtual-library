@@ -4,12 +4,16 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { bootAssets } from "./src/worlds/bootAssets";
 
-export function worldBootManifest(): Plugin {
+export function worldBootManifest(staticCatalogue = true): Plugin {
   return {
     name: "world-boot-manifest",
     transformIndexHtml: {
       order: "pre",
-      handler: (html) => html.replace("__WORLD_ASSET_REVISIONS__", JSON.stringify(bootAssets()).replace(/</g, "\\u003c"))
+      handler: (html) => html
+        .replace("<!--__STATIC_CATALOGUE__-->", staticCatalogue
+          ? '<link rel="preload" as="fetch" href="/library-manifest.json" crossorigin="anonymous" fetchpriority="high" />'
+          : "")
+        .replace("__WORLD_ASSET_REVISIONS__", JSON.stringify(bootAssets()).replace(/</g, "\\u003c"))
     }
   };
 }
@@ -71,7 +75,7 @@ export default defineConfig(() => {
       "@edition": path.resolve(configModule)
     }
   },
-  plugins: [react(), worldBootManifest(), libraryContentWatcher()],
+  plugins: [react(), worldBootManifest(configModule === "src/editions/generic.ts"), libraryContentWatcher()],
   build: {
     manifest: true,
     chunkSizeWarningLimit: 750,

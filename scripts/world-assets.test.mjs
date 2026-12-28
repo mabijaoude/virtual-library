@@ -39,6 +39,21 @@ describe("world assets", () => {
     }
   });
 
+  it("keeps phone previews small, upright and free of identifying metadata", async () => {
+    for (const { portrait } of manifest.assets) {
+      const file = path.join(assetRoot, portrait.file);
+      const content = readFileSync(file);
+      expect(content.length).toBe(portrait.bytes);
+      expect(content.length).toBeLessThan(65_536);
+      expect(createHash("sha256").update(content).digest("hex")).toBe(portrait.sha256);
+      const image = sharp(content);
+      const { width, height, exif, xmp, iptc } = await image.metadata();
+      expect([width, height]).toEqual([390, 844]);
+      expect(exif || xmp || iptc).toBeFalsy();
+      expect((await image.stats()).entropy).toBeGreaterThan(2.5);
+    }
+  });
+
   it("records a nonblank mobile baseline for every world", async () => {
     for (const world of ["heritage", "gothic", "modern", "renaissance", "deco", "foundry", "lunar", "arkship", "alexandria"]) {
       const file = path.join(root, "art-source", "baselines", "mobile", `${world}.jpg`);
@@ -300,7 +315,10 @@ describe("world assets", () => {
     const documentSource = readFileSync(path.join(root, "index.html"), "utf8");
     expect(documentSource).toContain("var plans = __WORLD_ASSET_REVISIONS__");
     expect(documentSource).toContain("hasOwnProperty.call(plans, world) ? plans[world] : plans.modern");
-    expect(documentSource).toContain('background:#d9dedf');
+    expect(documentSource).toContain("dataset.bootPreview = portrait ? room.portrait : room.preview");
+    expect(documentSource).toContain("dataset.bootRoom = room.label");
+    expect(documentSource).toContain('id="boot-view"');
+    expect(documentSource).toContain('class="world-reveal-status"');
   });
 
   it("ships Arkship's aisle fixtures in the compact startup model", () => {

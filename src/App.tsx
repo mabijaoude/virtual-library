@@ -38,7 +38,7 @@ import RoomNotes from "./components/RoomNotes";
 import { useDialogFocus } from "./components/useDialogFocus";
 import { setAmbienceVolume, startWorldAmbience } from "./ambient";
 import { bookFacetValues, facetGroups, formatCount, formatHeadingTitle, loadBookContent, loadBookDetail, loadManifest, passageHitsToGroups, quickSearchGroups, visibleFacetDefinitions } from "./library";
-import { getWorld, WORLDS, worldCssVariables, type WorldId } from "./worlds/registry";
+import { getWorld, portraitPreview, WORLDS, worldCssVariables, type WorldId } from "./worlds/registry";
 import type { Book, BookDetail, LibraryManifest, ResolvedBook, SceneMode, SearchCapabilities, SearchGroup, SearchMatch, SearchPassageHit, SnippetPart } from "./types";
 import type { ReaderLoadRequest } from "./components/Reader";
 import { beginRoomPerformance, finishRoomPerformance, markPerformance, measurePerformance, observeRoomWork, PERFORMANCE_MARKS } from "./performance";
@@ -815,7 +815,7 @@ export default function App() {
       onDrop={handleLibraryDrop}
     >
       {error && <div className="catalog-error" role="status"><span>{error}</span><button type="button" onClick={() => setCatalogRetry((value) => value + 1)}>Retry</button></div>}
-      <div className="scene-preview" style={{ backgroundImage: `url(${world.preview})` }} aria-hidden="true" />
+      <RoomPreview world={world} />
       {sceneRequested && sceneEnabled && LibraryScene && (
         <AsyncBoundary
           resetKey={`${world.id}:${sceneRetry}`}
@@ -1609,6 +1609,31 @@ function ShelfOrganizer({
   );
 }
 
+function RoomPreview({ world }: { world: ReturnType<typeof getWorld> }) {
+  return <div className="scene-preview" aria-hidden="true" style={{
+    "--wide-preview": `url("${world.preview}")`,
+    "--portrait-preview": `url("${portraitPreview(world.id)}")`
+  } as CSSProperties} />;
+}
+
+function ArrivalStatus({ title, message, percent, longWait }: {
+  title: string; message: string; percent?: number; longWait?: boolean;
+}) {
+  return (
+    <>
+      <div className="world-reveal-veil" aria-hidden="true" />
+      <div className="world-reveal-status" role="status" aria-live="polite">
+        <img src="/library.svg" width="38" height="38" alt="" />
+        <span><strong>{title}</strong><small>{message}</small></span>
+        <div className="world-reveal-progress" aria-label="Preparing the room" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} role="progressbar">
+          <span style={percent === undefined ? undefined : { width: `${percent}%` }} />
+        </div>
+        {longWait && <p>You can browse books while the room loads.</p>}
+      </div>
+    </>
+  );
+}
+
 function CatalogBootExperience({ world, scopeLabel, error, onRetry, onUseCurated }: {
   world: ReturnType<typeof getWorld>;
   scopeLabel: string;
@@ -1616,14 +1641,22 @@ function CatalogBootExperience({ world, scopeLabel, error, onRetry, onUseCurated
   onRetry: () => void;
   onUseCurated?: () => void;
 }) {
+  if (!error) {
+    return (
+      <main className="boot-shell" aria-label={scopeLabel}>
+        <RoomPreview world={world} />
+        <ArrivalStatus title={world.label} message="Opening the catalogue" />
+      </main>
+    );
+  }
   return (
     <main className={`catalog-boot world-${world.id}`} style={{ ...worldCssVariables(world), backgroundImage: `linear-gradient(115deg, rgba(8, 8, 9, .48), rgba(8, 8, 9, .88)), url(${world.preview})` } as CSSProperties}>
       <header><Library size={22} /><strong>{edition.brand.name}</strong></header>
-      <section role={error ? "alert" : "status"} aria-live="polite">
+      <section role="alert">
         <Library size={34} />
-        <h1>{error ? "The catalogue is unavailable" : "Opening the catalogue"}</h1>
-        <p>{error || scopeLabel}</p>
-        {error && <div><button type="button" onClick={onRetry}>Retry</button>{onUseCurated && <button type="button" onClick={onUseCurated}>Open curated collection</button>}</div>}
+        <h1>The catalogue is unavailable</h1>
+        <p>{error}</p>
+        <div><button type="button" onClick={onRetry}>Retry</button>{onUseCurated && <button type="button" onClick={onUseCurated}>Open curated collection</button>}</div>
       </section>
     </main>
   );
@@ -1669,21 +1702,13 @@ function WorldRevealGate({ phase, progress, world }: { phase: SceneLoadPhase; pr
   const percent = Math.round(progress.ratio * 100);
   return (
     <section
-      className={`world-reveal-gate ${longWait ? "is-long-wait" : ""}`}
+      className="world-reveal-gate"
       data-phase={phase}
       data-long-wait={longWait}
       aria-label={`Preparing ${world.label}`}
       aria-live="polite"
     >
-      <div className="world-reveal-veil" aria-hidden="true" />
-      <div className="world-reveal-status" role="status">
-        <Loader2 className="spin" size={17} />
-        <span><small>{world.era}</small><strong>{copy}</strong></span>
-        {longWait && <p>You can start browsing books while the room loads.</p>}
-        <div className="world-reveal-progress" aria-label={`${percent}% complete`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} role="progressbar">
-          <span style={{ width: `${Math.max(4, percent)}%` }} />
-        </div>
-      </div>
+      <ArrivalStatus title={world.label} message={copy} percent={percent || undefined} longWait={longWait} />
     </section>
   );
 }

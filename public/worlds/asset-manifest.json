@@ -7,55 +7,100 @@
       "world": "heritage",
       "file": "previews/heritage.webp",
       "bytes": 43332,
-      "sha256": "62cd17ba8cb9fc4b8ec76db66fb6b49fd8437634e12720b06c9cdebbec012a5b"
+      "sha256": "62cd17ba8cb9fc4b8ec76db66fb6b49fd8437634e12720b06c9cdebbec012a5b",
+      "portrait": {
+        "file": "previews/portrait/heritage.webp",
+        "bytes": 27220,
+        "sha256": "286410ea538bbbabef08149a1877bd381e101352179b2ac01a1b5c4bc2d5cb4b"
+      }
     },
     {
       "world": "gothic",
       "file": "previews/gothic.webp",
       "bytes": 37884,
-      "sha256": "8d1958b9546f2c3bb0e4845bdbd8ff86b289ee3a108c9cd7c1d957311283a6cf"
+      "sha256": "8d1958b9546f2c3bb0e4845bdbd8ff86b289ee3a108c9cd7c1d957311283a6cf",
+      "portrait": {
+        "file": "previews/portrait/gothic.webp",
+        "bytes": 22952,
+        "sha256": "cc10dc33326021872482706045fce7ad423f8c3c3c5391024c9fe708e9f15f1f"
+      }
     },
     {
       "world": "modern",
       "file": "previews/modern.webp",
       "bytes": 58208,
-      "sha256": "5c4c08242824b0a967517488a88cad3d9c6b8bad542ae60534d5c18dfff57cbd"
+      "sha256": "5c4c08242824b0a967517488a88cad3d9c6b8bad542ae60534d5c18dfff57cbd",
+      "portrait": {
+        "file": "previews/portrait/modern.webp",
+        "bytes": 30136,
+        "sha256": "1903ab066e8ca90cee797cf7ff30736d39237f4161fa113355c4dab113aefb3e"
+      }
     },
     {
       "world": "renaissance",
       "file": "previews/renaissance.webp",
       "bytes": 42138,
-      "sha256": "a8fed46dae11af3c022a5c0ca53a3b8312720c5d1655082030570ac553e657eb"
+      "sha256": "a8fed46dae11af3c022a5c0ca53a3b8312720c5d1655082030570ac553e657eb",
+      "portrait": {
+        "file": "previews/portrait/renaissance.webp",
+        "bytes": 20320,
+        "sha256": "1bf5f0eccc9cc48d4281738b826fccdebdbb8ef09d254c819b40e0df3404f990"
+      }
     },
     {
       "world": "deco",
       "file": "previews/deco.webp",
       "bytes": 69596,
-      "sha256": "01b1ee8080e79e88e39f50d04ec6a1e22b335d31f31266aa5c9a0bc035dacfb3"
+      "sha256": "01b1ee8080e79e88e39f50d04ec6a1e22b335d31f31266aa5c9a0bc035dacfb3",
+      "portrait": {
+        "file": "previews/portrait/deco.webp",
+        "bytes": 49172,
+        "sha256": "f94b6281e25a1840efe12b24579451fb89b3cdafe4c701d1560dab316f3874a8"
+      }
     },
     {
       "world": "foundry",
       "file": "previews/foundry.webp",
       "bytes": 61908,
-      "sha256": "b79eb8cf5a2de652daed31e69ec7193ac7cbd2a7811184b16937c06a0c5e4007"
+      "sha256": "b79eb8cf5a2de652daed31e69ec7193ac7cbd2a7811184b16937c06a0c5e4007",
+      "portrait": {
+        "file": "previews/portrait/foundry.webp",
+        "bytes": 42460,
+        "sha256": "631014e350a1ccf383eab18578d2b36f8e2c778546ee5d6866def0268583c638"
+      }
     },
     {
       "world": "lunar",
       "file": "previews/lunar.webp",
       "bytes": 50822,
-      "sha256": "ee05a9666ffb422a73353e1e4f8932606cfe8f638fcc08fc33c9108c31fa45a8"
+      "sha256": "ee05a9666ffb422a73353e1e4f8932606cfe8f638fcc08fc33c9108c31fa45a8",
+      "portrait": {
+        "file": "previews/portrait/lunar.webp",
+        "bytes": 24864,
+        "sha256": "496d4f50ad7f914faf6f936ec3df89cf9e53d28aeed985169f83bcc3b3641c6b"
+      }
     },
     {
       "world": "arkship",
       "file": "previews/arkship.webp",
       "bytes": 40444,
-      "sha256": "a719757bb86b1680fdaa6d5e3adaa5df408e35c8c118f9aba6efb46500be6917"
+      "sha256": "a719757bb86b1680fdaa6d5e3adaa5df408e35c8c118f9aba6efb46500be6917",
+      "portrait": {
+        "file": "previews/portrait/arkship.webp",
+        "bytes": 12290,
+        "sha256": "4bbbce5f81ae88174c3fb9954c177f13287794457e7d4b371b70ae9dfb206162"
+      }
     },
     {
       "world": "alexandria",
       "file": "previews/alexandria.webp",
       "bytes": 55806,
-      "sha256": "f69d1188bb24742401503ae6508d746f48f3cb9a5a5ebea08d606f9ff9f11239"
+      "sha256": "f69d1188bb24742401503ae6508d746f48f3cb9a5a5ebea08d606f9ff9f11239",
+      "portrait": {
+        "file": "previews/portrait/alexandria.webp",
+        "bytes": 40800,
+        "sha256": "14aa8013787a08bf180b9b047eec326fc77b50057553108a150c7c7ec4001b6c"
+      }
     }
   ]
 }

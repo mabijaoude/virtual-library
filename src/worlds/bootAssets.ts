@@ -1,5 +1,5 @@
 import { roomImage } from "./loading";
-import { WORLDS } from "./registry";
+import { portraitPreview, WORLDS } from "./registry";
 import type { WorldId } from "./types";
 
 // Build-time only. Match the maps actually sampled on entry, including the
@@ -23,7 +23,7 @@ const materials: Record<WorldId, string[]> = {
 };
 
 export function bootAssets() {
-  return Object.fromEntries(WORLDS.map(({ id, preview, assets, displayArtifact }) => {
+  return Object.fromEntries(WORLDS.map(({ id, label, preview, assets, displayArtifact }) => {
     const textures = [...new Set(materials[id])];
     if (displayArtifact !== "scroll") textures.push("book-leather-normal", "book-leather-roughness");
     const views = [assets.backplate, assets.art].filter((url): url is string => Boolean(url));
@@ -31,7 +31,7 @@ export function bootAssets() {
     if (id === "lunar") views.push("/worlds/assets/exteriors/earth-blue-marble.webp", "/worlds/assets/exteriors/lunar-surface-color.webp");
     if (id === "arkship") views.push("/worlds/assets/exteriors/arkship-nebula.webp", "/worlds/assets/exteriors/arkship-planet.webp");
     return [id, {
-      preview, model: assets.fallbackModel, views, lite: lite.length ? lite : undefined, textures,
+      label, preview, portrait: portraitPreview(id), model: assets.fallbackModel, views, lite: lite.length ? lite : undefined, textures,
       environment: id === "gothic" ? undefined : assets.environment
     }];
   }));

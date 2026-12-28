@@ -111,10 +111,11 @@ If an asset-contract test describes the old intentional furniture count, update 
 
 When the scene change is visually meaningful, capture an approved current view and replace:
 
-- `art-source/previews/<world>.jpg` for the World Atlas view, then run `pnpm assets:previews`.
-- `art-source/baselines/mobile/<world>.jpg` with a 390 by 844 mobile capture.
+- `art-source/previews/<world>.jpg` for the landscape World Atlas view.
+- `art-source/previews/portrait/<world>.jpg` at 390 by 844 with touch input, Auto quality and the interface hidden (`?world=<world>&preview`). The portrait camera frames its own landmark.
+- `art-source/baselines/mobile/<world>.jpg` with a 390 by 844 mobile capture including the touch controls.
 
-If the Atlas preview changes, also update that world's `previews` entry in `src/worlds/assetRevisions.json`. Preview and baseline images are Git LFS assets. Capture the default Auto appearance at normal brightness, without a selected book, debug overlays, or personal content.
+Regenerate the pair with `pnpm assets:previews`. Update the changed world's `previews` and `portraits` entries in `src/worlds/assetRevisions.json` from the corresponding hashes in `public/worlds/asset-manifest.json`. Preview and baseline images are Git LFS assets. Capture the default Auto appearance at normal brightness, without a selected book, debug overlays, or personal content.
 
 ## Verify and commit
 

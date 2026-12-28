@@ -21,5 +21,16 @@
     "lunar": "v2-ee05a9666ffb",
     "arkship": "v2-a719757bb86b",
     "alexandria": "v2-f69d1188bb24"
+  },
+  "portraits": {
+    "heritage": "v2-286410ea538b",
+    "gothic": "v2-cc10dc333260",
+    "modern": "v2-1903ab066e8c",
+    "renaissance": "v2-1bf5f0eccc9c",
+    "deco": "v2-f94b6281e25a",
+    "foundry": "v2-631014e350a1",
+    "lunar": "v2-496d4f50ad7f",
+    "arkship": "v2-4bbbce5f81ae",
+    "alexandria": "v2-14aa8013787a"
   }
 }
