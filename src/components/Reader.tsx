@@ -44,6 +44,10 @@ type ReaderPosition = {
 type FindMatch = { sectionIndex: number; occurrence: number };
 type FindResult = { query: string; matches: FindMatch[] };
 
+function usesContentsDrawer() {
+  return window.matchMedia("(max-width: 820px), (pointer: coarse) and (orientation: landscape) and (max-height: 480px)").matches;
+}
+
 export default function Reader({ request, targetMatch, initialFind = "", onClose, onRetry, onShowShelf }: ReaderProps) {
   const [resolvedBook, setResolvedBook] = useState<ResolvedBook>();
   const [sections, setSections] = useState<SectionInfo[]>([]);
@@ -55,7 +59,7 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
   const [progress, setProgress] = useState(0);
   const [activeHeading, setActiveHeading] = useState<number>();
   const [findResult, setFindResult] = useState<FindResult>({ query: "", matches: [] });
-  const [tocOpen, setTocOpen] = useState(() => Boolean(request.book.headingCount) && !window.matchMedia("(max-width: 820px)").matches);
+  const [tocOpen, setTocOpen] = useState(() => Boolean(request.book.headingCount) && !usesContentsDrawer());
   const dialogRef = useRef<HTMLElement>(null);
   const contentsButtonRef = useRef<HTMLButtonElement>(null);
   useDialogFocus(dialogRef, '[data-reader-return], [title="Browse books"]');
@@ -90,7 +94,7 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
     setActiveHit(0);
     setProgress(0);
     setFindResult({ query: "", matches: [] });
-    setTocOpen(Boolean(request.book.headingCount) && !window.matchMedia("(max-width: 820px)").matches);
+    setTocOpen(Boolean(request.book.headingCount) && !usesContentsDrawer());
     requestedSectionsRef.current.clear();
     restoredRef.current = false;
 
@@ -99,7 +103,7 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
         if (cancelled || request.signal.aborted) return;
         const nextBook = { ...request.book, ...detail } as ResolvedBook;
         setResolvedBook(nextBook);
-        setTocOpen(nextBook.headings.length > 0 && !window.matchMedia("(max-width: 820px)").matches);
+        setTocOpen(nextBook.headings.length > 0 && !usesContentsDrawer());
         setStage("preparing");
         const worker = new Worker(new URL("../workers/reader-content.worker.ts", import.meta.url), { type: "module" });
         workerRef.current = worker;
@@ -269,7 +273,7 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
     if (index < 0) return;
     virtualizer.scrollToIndex(index, { align: "start" });
     setActiveHeading(order);
-    if (window.matchMedia("(max-width: 820px)").matches) {
+    if (usesContentsDrawer()) {
       setTocOpen(false);
       contentsButtonRef.current?.focus({ preventScroll: true });
     }
