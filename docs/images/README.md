@@ -1,6 +1,6 @@
 # Application screenshots
 
-The room images were captured on 2026-12-27 from a local build of the detailed room models based on `ec70f13`. The reader image is from the preceding room update. The collection contains only the bundled Start Here guide.
+The nine room images come from a local production build of `ce2c1e5`. The reader image is from the preceding room update. The collection contains only the bundled Start Here guide.
 
 The [room tour](../room-tour.md) shows all nine rooms. The main README uses five of these views and the Markdown reader. Each screenshot shows the running application at Auto quality, normal brightness and a 1280 by 720 browser viewport.
 

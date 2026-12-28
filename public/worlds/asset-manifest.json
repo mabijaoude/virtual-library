@@ -6,56 +6,56 @@
     {
       "world": "heritage",
       "file": "previews/heritage.webp",
-      "bytes": 43198,
-      "sha256": "4a695635af385ef3f6926f696f2c02f3ee6b3e4283c1ecd674e922b4bb20debb"
+      "bytes": 43332,
+      "sha256": "62cd17ba8cb9fc4b8ec76db66fb6b49fd8437634e12720b06c9cdebbec012a5b"
     },
     {
       "world": "gothic",
       "file": "previews/gothic.webp",
-      "bytes": 37194,
-      "sha256": "7eee96c4e937e6f1be910e0de819e76fc1cdf875772065ed9ad670995b04d9ad"
+      "bytes": 37884,
+      "sha256": "8d1958b9546f2c3bb0e4845bdbd8ff86b289ee3a108c9cd7c1d957311283a6cf"
     },
     {
       "world": "modern",
       "file": "previews/modern.webp",
-      "bytes": 58086,
-      "sha256": "5e738d2fcc3e52d8d47de61101cf46fdb2bd36db26722ef3575e9ae6580c5099"
+      "bytes": 58208,
+      "sha256": "5c4c08242824b0a967517488a88cad3d9c6b8bad542ae60534d5c18dfff57cbd"
     },
     {
       "world": "renaissance",
       "file": "previews/renaissance.webp",
-      "bytes": 42002,
-      "sha256": "6129104ec8cb1adb29eb05317ee7ca04be798672ac78ea42a37175e948e140eb"
+      "bytes": 42138,
+      "sha256": "a8fed46dae11af3c022a5c0ca53a3b8312720c5d1655082030570ac553e657eb"
     },
     {
       "world": "deco",
       "file": "previews/deco.webp",
-      "bytes": 69646,
-      "sha256": "3f8df506303a036521ea2e853c4265f424e07e1281e87d8b21ab0b3565ee6909"
+      "bytes": 69596,
+      "sha256": "01b1ee8080e79e88e39f50d04ec6a1e22b335d31f31266aa5c9a0bc035dacfb3"
     },
     {
       "world": "foundry",
       "file": "previews/foundry.webp",
-      "bytes": 61454,
-      "sha256": "4cc97c2bf33f8b2c5edb620e1b7ff86619c82d9e741d7df1ccd4d8433ecec3dc"
+      "bytes": 61908,
+      "sha256": "b79eb8cf5a2de652daed31e69ec7193ac7cbd2a7811184b16937c06a0c5e4007"
     },
     {
       "world": "lunar",
       "file": "previews/lunar.webp",
-      "bytes": 50586,
-      "sha256": "7e379241af8bdea146161c7737fe163f23cb685f83868cfd30410c96c393387b"
+      "bytes": 50822,
+      "sha256": "ee05a9666ffb422a73353e1e4f8932606cfe8f638fcc08fc33c9108c31fa45a8"
     },
     {
       "world": "arkship",
       "file": "previews/arkship.webp",
-      "bytes": 41462,
-      "sha256": "38ee0f5e9adb44a9279e5ba94c1015be73bb4dc3a9e72131149ebaf3fcd4fe21"
+      "bytes": 40444,
+      "sha256": "a719757bb86b1680fdaa6d5e3adaa5df408e35c8c118f9aba6efb46500be6917"
     },
     {
       "world": "alexandria",
       "file": "previews/alexandria.webp",
-      "bytes": 52676,
-      "sha256": "eb02291aa58037f50dc3b08f2b2d429045253e43084e70508a6980bee8ba368a"
+      "bytes": 55806,
+      "sha256": "f69d1188bb24742401503ae6508d746f48f3cb9a5a5ebea08d606f9ff9f11239"
     }
   ]
 }
