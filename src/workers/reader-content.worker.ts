@@ -97,12 +97,13 @@ function buildSections(markdown: string, headings: Heading[]): ReaderSection[] {
   flush();
 
   const output: ReaderSection[] = [];
-  for (const raw of rawSections) {
+  for (const [index, raw] of rawSections.entries()) {
     const chunks = chunkAtBlocks(raw.markdown, 40_000);
     chunks.forEach((chunk, part) => {
       const plainText = stripMarkdown(chunk);
       output.push({
-        id: `${raw.headingOrder ?? "opening"}-${part}`,
+        // The compact heading list can end before the Markdown does.
+        id: `${index}-${part}`,
         title: part ? `${raw.title} (continued)` : raw.title,
         headingOrder: raw.headingOrder,
         sourceStart: raw.sourceStart,

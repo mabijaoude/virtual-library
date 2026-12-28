@@ -2,7 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import DOMPurify from "dompurify";
 import edition from "@edition";
 import { ChevronDown, ChevronUp, ListTree, Loader2, MapPin, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { memo, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { formatHeadingTitle } from "../library";
 import { markPerformance } from "../performance";
 import { useDialogFocus } from "./useDialogFocus";
@@ -155,7 +155,7 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
     if (!sections.length) return;
     const saved = readPosition(storageKey);
     let index = targetMatch ? targetSectionRef.current : saved.sectionIndex || 0;
-    if (!targetMatch && typeof saved.headingOrder === "number") {
+    if (!targetMatch && typeof saved.headingOrder === "number" && sections[index]?.headingOrder !== saved.headingOrder) {
       const headingIndex = sections.findIndex((section) => section.headingOrder === saved.headingOrder);
       if (headingIndex >= 0) index = headingIndex;
     }
@@ -190,26 +190,50 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
     return () => window.clearTimeout(timer);
   }, [find, sections.length]);
 
+  const match = findResult.query === find.trim() ? findResult.matches[activeHit] : undefined;
+  const matchItem = match && virtualItems.find(item => item.index === match.sectionIndex);
+  const matchReady = match && Boolean(matchItem) && virtualItems.every(item =>
+    item.index > match.sectionIndex || item.index in sectionHtml
+  );
+  const lastJump = useRef<FindMatch | undefined>(undefined);
   useEffect(() => {
-    const match = findResult.matches[activeHit];
     if (!match) {
+      lastJump.current = undefined;
       clearReaderHighlight();
       return;
     }
-    const selector = `[data-reader-section="${match.sectionIndex}"]`;
-    if (!articleRef.current?.querySelector(selector)) {
-      virtualizer.scrollToIndex(match.sectionIndex, { align: "center" });
+    if (!matchItem) {
+      // Scroll once to mount the section. Repeated index alignment during
+      // measurement would compete with centering the actual passage below.
+      const offset = virtualizer.getOffsetForIndex(match.sectionIndex, "start");
+      if (lastJump.current !== match && offset) virtualizer.scrollToOffset(offset[0]);
+      return;
     }
-    const frame = window.requestAnimationFrame(() => {
-      const section = articleRef.current?.querySelector<HTMLElement>(selector);
+    if (!matchReady) return;
+    const article = articleRef.current;
+    if (!article) return;
+    // Neighboring sections get their measured heights on the first frame.
+    // Wait for that layout before centering a passage in a long chapter.
+    const centerMatch = () => {
+      const section = article.querySelector<HTMLElement>(`[data-reader-section="${match.sectionIndex}"]`);
       if (!section) return;
       const range = rangeForQuery(section, findResult.query, match.occurrence);
       if (!range) return;
       showReaderHighlight(range);
-      range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: "smooth" });
+      // Restore the highlight on remount without pulling a reader back
+      // after they have scrolled past the search result.
+      if (lastJump.current === match) return;
+      lastJump.current = match;
+      const target = range.getBoundingClientRect();
+      const top = target.top - article.getBoundingClientRect().top + (target.height - article.clientHeight) / 2;
+      const animate = Math.abs(top) < article.clientHeight && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      article.scrollBy({ top, behavior: animate ? "smooth" : "instant" });
+    };
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(centerMatch);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeHit, findResult, sectionHtml]);
+  }, [match, findResult.query, matchItem?.start, matchItem?.size, matchReady, virtualizer]);
 
   useEffect(() => () => {
     if (scrollFrameRef.current !== undefined) window.cancelAnimationFrame(scrollFrameRef.current);
@@ -224,7 +248,8 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
       if (!article) return;
       const max = article.scrollHeight - article.clientHeight;
       const nextProgress = max <= 0 ? 1 : Math.min(1, article.scrollTop / max);
-      const first = virtualizer.getVirtualItems()[0];
+      // The first mounted item may be several sections above the viewport.
+      const first = virtualizer.getVirtualItems().find(item => item.end > article.scrollTop);
       const nextHeading = first ? sections[first.index]?.headingOrder : activeHeading;
       const nextPosition = { version: 2 as const, progress: nextProgress, sectionIndex: first?.index || 0, offset: first ? Math.max(0, article.scrollTop - first.start) : 0, headingOrder: nextHeading };
       latestPositionRef.current = nextPosition;
@@ -307,10 +332,10 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
                     data-index={item.index}
                     data-reader-section={item.index}
                     className="reader-section"
-                    style={{ transform: `translateY(${item.start}px)` }}
+                    style={{ transform: `translateY(${item.start}px)`, minHeight: item.index in sectionHtml ? undefined : sections[item.index].estimatedSize }}
                   >
-                    {sectionHtml[item.index]
-                      ? <div dangerouslySetInnerHTML={{ __html: sectionHtml[item.index] }} />
+                    {item.index in sectionHtml
+                      ? <SectionBody html={sectionHtml[item.index]} />
                       : <div className="reader-section-skeleton" role="status"><span>Preparing section…</span></div>}
                   </section>
                 ))}
@@ -322,6 +347,12 @@ export default function Reader({ request, targetMatch, initialFind = "", onClose
     </section>
   );
 }
+
+// Keep the sanitized text nodes intact during progress updates. Replacing
+// innerHTML collapses the live Range used by the browser's highlight API.
+const SectionBody = memo(function SectionBody({ html }: { html: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: html }} />;
+});
 
 function rangeForQuery(root: HTMLElement, query: string, occurrence: number) {
   const text = root.textContent || "";
@@ -346,7 +377,7 @@ function rangeForTextOffset(root: HTMLElement, start: number, length: number) {
   let node = walker.nextNode() as Text | null;
   while (node) {
     const end = offset + node.data.length;
-    if (!startNode && start >= offset && start <= end) {
+    if (!startNode && start >= offset && start < end) {
       startNode = node;
       startOffset = Math.min(node.data.length, start - offset);
     }
