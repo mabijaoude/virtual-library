@@ -1,23 +1,31 @@
 # Virtual Library
 
-### Your Markdown collection, nine worlds to explore
+Walk through nine 3D rooms built around your Markdown collection. Search for a passage, find its book on the shelf and open it in the built-in reader. The whole library runs in a browser and can be hosted as a static site.
 
-Turn books, essays, research notes, or documentation into a searchable 3D library. Walk between shelves, discover a passage, and settle into the built-in reader. Virtual Library is content-neutral, runs in your browser, and can be hosted as a static website.
+**[Watch the one-minute comparison](docs/media/virtual-library-v2.mp4)** · [Version 2.0 release notes and scene times](docs/releases/2.0.0.md) · [Try the live library](https://virtual-library.codefactory.synology.me/)
 
-**[Try the live library](https://virtual-library.codefactory.synology.me/)** · [Explore the rooms](#nine-rooms-one-collection) · [Controls](#walking-and-reading) · [Add books](#bring-your-own-books) · [Run locally](#run-locally) · [Self-host](#host-your-own-library)
+[![The same view from Alexandria in the first release and version 2.0. A bare hull on flat water becomes a rigged sailboat beside a working quay. Watch the tour.](docs/media/virtual-library-v2.jpg)](docs/media/virtual-library-v2.mp4)
 
-[![Modern Archive in the running application, with a daylight sculpture, garden windows, shelves, and the starter-book controls.](docs/images/modern.jpg)](docs/images/modern.jpg)
+*Both sides follow the same camera route. The left shows v0.1.0 and the right shows v2.0.0, both in Cinematic. The [silent film](docs/media/virtual-library-v2.mp4) is a 1080p MP4. On GitHub, use the file’s download button if your browser shows a file page.*
 
-*Modern Archive, with the neutral Start Here guide. Screenshots show the running application at its default Auto quality.*
+[Explore the rooms](#nine-rooms-one-collection) · [Controls](#walking-and-reading) · [Add books](#bring-your-own-books) · [Run locally](#run-locally) · [Self-host](#host-your-own-library)
+
+## From the first release to 2.0
+
+The [first release](https://github.com/mabijaoude/virtual-library/tree/v0.1.0) gave one collection nine homes. You could leave a book in an oak case and find it again as a papyrus scroll in Alexandria. Version 2.0 keeps that continuity and rebuilds the rooms around it.
+
+- **Look outside.** Follow a sailboat between the Alexandrian columns, look for butterflies in the terrace lavender or watch a courier overtake the Arkship on its voyage from Sol to Epsilon Eridani.
+- **Walk the aisles.** Each room has a scenic stop in **Controls**. Archive boxes and drawers clear a case at 35 of its 70 books. Touch and keyboard navigation both work with scrolls.
+- **Arrive sooner.** The preview stays in place through the first rendered view, including the shelves and labels. Auto adapts resolution as you move. Cinematic can add finer model detail in the background.
 
 ## A library you can walk through
 
-- **Explore nine rooms:** reading halls, a cathedral archive, a lunar habitat, and more, each with its own architecture, furnishings, lighting, and optional ambience.
-- **Bring your own Markdown:** import files privately into your browser or build a shared collection into your own site.
-- **Find a book or a passage:** browse by author, category, and tag, or search titles, headings, and full text.
-- **Read without leaving the room:** open a book with a table of contents, in-book search, and remembered reading progress.
-- **Make the shelves yours:** rename shelves, move books, and return to automatic organization whenever you like.
-- **Run it yourself:** no account, API key, database, or application backend is required.
+- **Explore nine rooms.** A vaulted archive, a lunar habitat and a ship in transit each have their own light, furnishings and optional ambience.
+- **Bring your own Markdown.** Import files privately into your browser or build a shared collection into your own site.
+- **Find a book or a passage.** Browse by author, category, and tag, or search titles, headings, and full text.
+- **Read without leaving the room.** Jump between chapters, search within the text and return to your saved section.
+- **Make the shelves yours.** Rename shelves, move books, and return to automatic organization whenever you like.
+- **Run it yourself.** The static site needs no account, API key or database.
 
 ### Start with a two-minute visit
 
@@ -25,9 +33,13 @@ Turn books, essays, research notes, or documentation into a searchable 3D librar
 2. Close the reader and select **Rooms** to visit another world. Your collection follows you.
 3. Open **Controls → Add & manage books → Add Markdown files**, or drop a `.md` file onto the application. It appears on your shelves and in search.
 
-The reference demo is provided on a best-effort basis. Browser imports stay on your device; they are not uploaded to the demo server.
+The live demo may run an earlier release. Imported books stay in this browser on your device.
 
 ## Nine rooms, one collection
+
+[![Modern Archive in the running application, with a daylight sculpture, garden windows, shelves, and the starter-book controls.](docs/images/modern.jpg)](docs/images/modern.jpg)
+
+*Modern Archive with the bundled Start Here guide. The application screenshots below use Auto quality and normal brightness.*
 
 | Heritage Oak | Gothic Nocturne |
 | --- | --- |
@@ -47,13 +59,13 @@ The reference demo is provided on a best-effort basis. Browser imports stay on y
 | **Heritage Oak** | A fireside reading room with oak cases and a bronze gallery |
 | **Gothic Nocturne** | A candlelit nave with ribbed vaults and a rose window |
 | **Renaissance Scriptorium** | A two-tier fountain in a cloister overlooking the garden |
-| **Art Deco Athenaeum** | A revolving index beneath a stepped glass ceiling |
+| **Art Deco Athenaeum** | A four-faced clock and revolving index beneath a sunburst ceiling |
 | **Neon Foundry** | A geared catalogue and overhead crane in a working mill |
 | **Lunar South Pole Archive** | A polar observatory with terrain displays and a view of Earth |
-| **Arkship Memory Gallery** | An observation deck facing a ringed planet |
+| **Arkship Memory Gallery** | An interstellar observation deck with a passing courier and a ringed planet |
 | **The Alexandrian Mouseion** | A harbor archive with scroll cases and an astronomical exhibit |
 
-Select any screenshot to open it at full size. [Screenshot notes](docs/images/README.md) describe the capture conditions. Room choice is remembered in your browser; links such as `/?world=alexandria` open a particular room.
+Select any screenshot to open it at full size. [Screenshot notes](docs/images/README.md) describe the capture conditions. Your browser remembers the last room. You can link directly to a room by adding `?world=alexandria` to the site URL.
 
 ## Walking and reading
 
@@ -70,7 +82,7 @@ Start by dragging to look and using the keyboard to walk. For mouse-look navigat
 | `Space` | Jump |
 | Click a book or scroll | Inspect it, then choose **Read** |
 | `E` in immersive mode | Inspect the volume under the reticle |
-| `Ctrl+K` / `Cmd+K` | Open search; while reading, search within the book |
+| `Ctrl+K` / `Cmd+K` | Search the collection or, while reading, search within the current book |
 | `Escape` | Close the active panel or leave immersive mode |
 
 **Find on shelf** takes you to a selected book. The question-mark button opens the movement guide.
@@ -81,7 +93,7 @@ Each room has a scenic stop under **Controls**. In Alexandria, choose **Go to th
 
 On a phone or tablet, drag to look, use the on-screen pad to walk, tap **Jump**, and tap a book to inspect it. Use **Browse books** to find titles without walking to each shelf.
 
-Under **Controls → Brightness, quality & motion**, adjust brightness, choose Auto/Lite/Balanced/Cinematic quality, pause room motion, or explore with fewer controls. Ambience is optional and pauses while reading or when the tab is hidden. Auto uses compact room models; Cinematic downloads additional detail and uses more power and data.
+Under **Controls → Brightness, quality & motion**, adjust brightness, choose Auto/Lite/Balanced/Cinematic quality, pause room motion, or explore with fewer controls. Ambience is optional and pauses while reading or when the tab is hidden. Auto uses compact models and adapts the rendering resolution to sustained frame times. Cinematic adds lighting effects and can download more detail after entry. It uses more power and data.
 
 ### Search and the reader
 
@@ -99,7 +111,7 @@ Search finds titles, authors, headings, and passages across your shared and brow
 
 Each import accepts up to **500 files**, **24 MiB per file**, and **128 MiB total**. Only Markdown is ingested directly. For PDF or EPUB material, convert it to Markdown first and review the result before importing. The interface also links to a separate PDF conversion tool.
 
-Files are stored in IndexedDB for that browser profile and site origin. Reloading preserves them, but clearing site data removes them. They do not synchronize across devices, browsers, hostnames, or ports. Keep your original files: there is no browser-library export or cloud backup.
+Files are stored in IndexedDB for that browser profile and site origin. Reloading preserves them, but clearing site data removes them. They do not synchronize across devices, browsers, hostnames, or ports. Keep your original files because the browser library has no export or cloud backup.
 
 ### Build a shared collection
 
@@ -118,7 +130,7 @@ The repository starts with an empty `books/` folder and one neutral guide from `
 
 ### Give books useful metadata
 
-A first-level heading is enough for a title. Optional YAML frontmatter gives you predictable authors, categories, tags, and shelf grouping:
+A first-level heading is enough for a title. This example also uses optional YAML frontmatter to set the author, categories, tags and shelf grouping.
 
 ```markdown
 ---
@@ -142,7 +154,7 @@ Books are grouped by collection, falling back to author. Headings become reader 
 
 ## Run locally
 
-You need **Node.js 22.12 or later**, **pnpm 11.16.0** (pinned in `package.json`), **Git LFS**, and a modern WebGL-capable browser. Blender is optional; the runtime artwork is already included.
+You need **Node.js 22.12 or later**, **pnpm 11.16.0** (pinned in `package.json`), **Git LFS**, and a modern WebGL-capable browser. The runtime artwork is included. You only need Blender to edit the source models.
 
 ```bash
 git lfs install
@@ -163,7 +175,7 @@ pnpm verify
 pnpm audit --audit-level high
 ```
 
-`pnpm verify` checks release documents, image assets, dependency notices, tracked-file privacy, and Git LFS integrity; runs the tests; builds the application; and enforces performance budgets. GitHub Actions runs these checks and builds the Docker image.
+`pnpm verify` checks the release notes, media, dependency notices, source privacy and Git LFS objects. It also runs the tests, builds the application and enforces performance budgets. GitHub Actions runs these checks and builds the Docker image.
 
 | Command | Purpose |
 | --- | --- |
@@ -177,27 +189,27 @@ pnpm audit --audit-level high
 
 ### How it stays responsive
 
-The catalogue and interface load before the heavier 3D scene. Room models, the reader, and search load progressively. Workers handle search, document parsing, and book-label generation, while room and reader caches stay bounded.
+The catalogue, renderer and selected room start in parallel. You can browse books during a slow load. The app prepares the first complete view behind the preview, reuses the renderer between rooms and pauses continuous drawing while you read. Workers handle search, parsing and spine labels.
 
-Automated budgets limit the catalogue shell to **190 KB gzip**, the scene bootstrap to **450 KB gzip**, and each compact room model to **2 MiB**. These are transfer-size limits, not frame-rate guarantees. See [Performance](docs/performance.md) for all budgets and a repeatable profiling procedure, and [Release review](docs/release-readiness.md) for this snapshot's results and remaining checks.
+Automated budgets limit the catalogue shell to **190 KB gzip**, the scene bootstrap to **450 KB gzip**, and each compact room model to **2 MiB** on disk and **1 MiB** in transit with gzip. See [Performance](docs/performance.md) for the budgets and profiling procedure, [2.0 measurements](docs/releases/2.0.0.md#arrival-times) for all nine rooms and the [first release review](docs/release-readiness.md) for the original baseline.
 
 ## Host your own library
 
 `pnpm build` produces a complete static site in `dist/`. Serve it at the root of an HTTP(S) site with a stable hostname. No running Node.js backend is needed.
 
-For Docker Compose:
+To build and run the container, use Docker Compose from the project root.
 
 ```bash
 docker compose up -d --build
 ```
 
-Open [localhost on port 5587](http://localhost:5587). The image serves the compiled library through Nginx. Rebuild the image when shared books change; browser imports remain in visitors' browsers.
+Open [localhost on port 5587](http://localhost:5587). The image serves the compiled library through Nginx. Rebuild the image when shared books change. Browser imports stay on each visitor's device.
 
-See [Self-hosting](docs/self-hosting.md) for custom ports, external collections, static hosting, HTTPS, and caching. Review your shared books before publishing: their source text is included in the site.
+See [Self-hosting](docs/self-hosting.md) for custom ports, external collections, static hosting, HTTPS, and caching. Review your shared books before publishing because the site includes their source text.
 
 ## Inside the project
 
-The application uses **React, TypeScript, Vite, Three.js, React Three Fiber, and Drei**. Markdown is parsed with **marked** and sanitized with **DOMPurify**; **MiniSearch** provides local full-text search. Assets use GLB, WebP, KTX2, and HDR, with scripted Blender generation and glTF Transform processing.
+The application uses **React, TypeScript, Vite, Three.js, React Three Fiber, and Drei**. Markdown is parsed with **marked** and sanitized with **DOMPurify**. **MiniSearch** provides local full-text search. Assets use GLB, WebP, KTX2, and HDR, with scripted Blender generation and glTF Transform processing.
 
 | Directory | Contents |
 | --- | --- |
@@ -206,7 +218,7 @@ The application uses **React, TypeScript, Vite, Three.js, React Three Fiber, and
 | `src/editions/` | Branding and content/search provider configuration |
 | `scripts/` | Markdown preparation, asset tools, and release checks |
 | `public/worlds/` | Runtime models, textures, environments, and previews |
-| `art-source/` | Source artwork and provenance; generated Blender files stay local |
+| `art-source/` | Source artwork and provenance. Generated Blender files stay local. |
 | `examples/` | The neutral Start Here guide |
 | `books/` | Your shared Markdown collection, ignored by Git |
 
@@ -222,7 +234,7 @@ This project focuses on Markdown and static hosting. It has no built-in PDF/EPUB
 
 ## Forking and licenses
 
-Virtual Library is offered for independent forks and modification. Use [GitHub Issues](https://github.com/mabijaoude/virtual-library/issues) to report bugs or suggest features. Individual support and implementation timelines are not guaranteed, and the upstream does not accept pull requests. [FORKING.md](FORKING.md) explains the maintenance workflow; [SECURITY.md](SECURITY.md) explains how to report sensitive findings privately.
+Virtual Library is offered for independent forks and modification. Use [GitHub Issues](https://github.com/mabijaoude/virtual-library/issues) to report bugs or suggest features. Individual support and implementation timelines are not guaranteed, and the upstream does not accept pull requests. [FORKING.md](FORKING.md) explains the maintenance workflow. [SECURITY.md](SECURITY.md) explains how to report sensitive findings privately.
 
 Software is licensed under **[MIT](LICENSE)**. Project-created visual assets use **[CC BY 4.0](LICENSE-ASSETS.md)** unless identified otherwise. Third-party assets retain the terms in [Asset provenance](ASSET_LICENSES.md), and software dependencies retain their [third-party notices](THIRD_PARTY_NOTICES.md). These notices are also included in the built site.
 

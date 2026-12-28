@@ -3,12 +3,29 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 
-const required = ["LICENSE", "LICENSE-ASSETS.md", "ASSET_LICENSES.md", "THIRD_PARTY_NOTICES.md", "FORKING.md", "SECURITY.md", "docs/books.md", "docs/self-hosting.md", "docs/release-readiness.md", "public/DEPENDENCY_LICENSES.json"];
+const tourVideo = "docs/media/virtual-library-v2.mp4";
+const poster = "docs/media/virtual-library-v2.jpg";
+const notes = "docs/releases/2.0.0.md";
+const required = [tourVideo, poster, notes, "LICENSE", "LICENSE-ASSETS.md", "ASSET_LICENSES.md", "THIRD_PARTY_NOTICES.md", "FORKING.md", "SECURITY.md", "docs/books.md", "docs/self-hosting.md", "docs/release-readiness.md", "public/DEPENDENCY_LICENSES.json"];
 for (const file of required) if (!existsSync(file)) throw new Error(`Missing release file: ${file}`);
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 if (pkg.license !== "MIT" || pkg.engines.node !== ">=22.12.0") throw new Error("Keep package licensing and minimum Vite-compatible Node version explicit.");
 const readme = readFileSync("README.md", "utf8");
 if (readme.includes("\u2014")) throw new Error("README.md must not contain em dashes.");
+if (![tourVideo, poster, notes].every(file => readme.includes(`(${file})`))) {
+  throw new Error("Link the v2 film, poster and release notes from the README.");
+}
+// A regular Git object also works in clones without LFS filters. Keep the
+// index before video data so players can start before the download finishes.
+const movie = readFileSync(tourVideo);
+const index = movie.indexOf("moov");
+if (movie.toString("ascii", 4, 8) !== "ftyp" || movie.length > 25 * 1024 * 1024 ||
+    index < 8 || index >= movie.indexOf("mdat") || !movie.includes("avc1")) {
+  throw new Error("Expected a fast-start H.264 tour of at most 25 MiB.");
+}
+if (execFileSync("git", ["check-attr", "filter", "--", tourVideo], { encoding: "utf8" }).includes(": lfs")) {
+  throw new Error("Keep the release video in ordinary Git.");
+}
 const files = ["README.md", ...required.filter(file => file.endsWith(".md")), "docs/images/README.md", "docs/room-tour.md"];
 for (const file of files) {
   const text = readFileSync(file, "utf8");
@@ -21,6 +38,7 @@ for (const file of files) {
 }
 const screenshots = new Set([...readme.matchAll(/!\[[^\]]+\]\((docs\/images\/[^)]+\.jpg)\)/g)].map(match => match[1]));
 if (screenshots.size < 6) throw new Error("Include five reviewed rooms and the reader in the README.");
+screenshots.add(poster);
 const tour = readFileSync("docs/room-tour.md", "utf8");
 const { assets } = JSON.parse(readFileSync("public/worlds/asset-manifest.json", "utf8"));
 for (const { world } of assets) {
@@ -47,4 +65,4 @@ for (const [source, copy] of noticePairs) {
   const expected = readFileSync(source, "utf8").replaceAll("\r\n", "\n").replaceAll("(public/DEPENDENCY_LICENSES.json)", "(DEPENDENCY_LICENSES.json)");
   if (!existsSync(copy) || expected !== readFileSync(copy, "utf8").replaceAll("\r\n", "\n")) throw new Error(`Refresh the distributed notice: ${copy}`);
 }
-console.log(`Release documents, local links, ${screenshots.size} screenshots, and distributed notices verified.`);
+console.log(`Release documents, local links, ${screenshots.size} images, the v2 film and distributed notices verified.`);

@@ -48,6 +48,10 @@ After a production build, run `pnpm perf:budget`. It rejects:
 - a complete room bundle above 16 MiB;
 - any Blender `.raw.glb` source model copied into `dist`.
 
+### Why the renderer stays together
+
+Vite flags the combined Three.js and React Three Fiber chunk at about 875 kB minified (237 kB gzip). It starts only for the 3D view. A three-room trial split Three.js core and WebGL into separate requests. The canvas initialized earlier, but the median first playable view on the phone profile took 2.63 seconds compared with 2.60 seconds for the combined chunk. The split also added two requests and about 3 KiB compressed. Revisit this choice if the renderer or its loading path changes. Keep the size warning visible.
+
 ## Repeatable review
 
 For each material change:
@@ -73,6 +77,6 @@ python scripts/measure-rooms.py http://127.0.0.1:4173 > desktop.json
 python scripts/measure-rooms.py http://127.0.0.1:4173 --phone > phone.json
 ```
 
-Each of three rounds opens a new browser. Each room gets an empty browser context followed by a return visit in the same context. The timer starts at navigation and ends when the room accepts input. Transfer size counts same-origin resources requested before that point, excluding the HTML. Draw calls and triangles come from the live renderer after entry. With `--quality cinematic` the timer still stops at entry and rendering statistics wait for the full model. Use `--rooms alexandria renaissance` to narrow a review.
+Each of three rounds opens a new browser. Run each build in its own browser process to avoid sharing a shader cache across versions. Each room gets an empty browser context followed by a return visit in the same context. The timer starts at navigation and ends when the room accepts input. Transfer size counts same-origin resources requested before that point, excluding the HTML. Draw calls and triangles come from the live renderer after entry. With `--quality cinematic` the timer still stops at entry and rendering statistics wait for the full model. Use `--rooms alexandria renaissance` to narrow a review.
 
 The phone preset uses touch, a 390 × 844 viewport, device pixel ratio 3, a 12 Mbps download cap and 42 ms latency. Check the renderer in the JSON before comparing results. Desktop emulation still uses the host CPU, GPU and drivers. Test touch, rotation and sustained performance on a physical phone as well.

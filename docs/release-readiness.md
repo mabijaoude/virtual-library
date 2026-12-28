@@ -1,4 +1,6 @@
-# Open-source release review
+# First release review (v0.1.0)
+
+This page records the September 2026 initial publication process. The snapshot instructions below apply to that original export. For the current release, see [Virtual Library 2.0](releases/2.0.0.md).
 
 Review date: 2026-09-06. Application baseline: `441a451`. This preparation updates documentation and release tooling; it does not change room geometry, application behavior, or hosting.
 
