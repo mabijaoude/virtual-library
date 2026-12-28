@@ -2,7 +2,7 @@
 
 ## From the preview to the first frame
 
-1. The browser reads the saved room and display preferences. It requests the selected preview, compact model and only the material maps that room uses. Catalogue-only mode requests the preview without starting WebGL.
+1. The browser reads the saved room and display preferences. It chooses a portrait or landscape view and requests the catalogue, compact model and only the material maps that room uses. The loading panel stays in place while the application starts. Catalogue-only mode requests the preview without starting WebGL.
 2. The catalogue, the 3D renderer and the selected room module load concurrently. The compact model starts decoding as WebGL creates its context.
 3. The application assembles the architecture, furnishings, exterior, lights, shelves, labels and collection behind the preview. The final progress step is reserved for the first rendered view.
 4. The renderer [prepares materials](https://threejs.org/docs/pages/WebGLRenderer.html#compile) for the correct camera, lights and render target. The museum pool has its own reflection camera. Where available, [parallel shader compilation](https://developer.mozilla.org/en-US/docs/Web/API/KHR_parallel_shader_compile) keeps the loading interface responsive. Leaving the room cancels readiness checks.
@@ -59,3 +59,20 @@ For each material change:
 5. compare medians from at least three runs and investigate regressions over 10%.
 
 Record project-specific measurements in release notes rather than committing private infrastructure details here. Reader virtualization, progressive search, worker-generated labels, and bounded room caching are active.
+
+### Compare two builds
+
+For a repeatable Chromium pass, start the production build on a test host. Use the same server, hardware and collection for both builds. `pnpm preview` is useful for local testing. To measure compressed transfers as served by the container, run the [container](self-hosting.md) instead.
+
+The optional script needs Python 3.10+ and Playwright in a separate environment. Neither is required to run the library. Substitute your test URL and use a different output file for each build.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/measure-rooms.py http://127.0.0.1:4173 > desktop.json
+python scripts/measure-rooms.py http://127.0.0.1:4173 --phone > phone.json
+```
+
+Each of three rounds opens a new browser. Each room gets an empty browser context followed by a return visit in the same context. The timer starts at navigation and ends when the room accepts input. Transfer size counts same-origin resources requested before that point, excluding the HTML. Draw calls and triangles come from the live renderer after entry. With `--quality cinematic` the timer still stops at entry and rendering statistics wait for the full model. Use `--rooms alexandria renaissance` to narrow a review.
+
+The phone preset uses touch, a 390 × 844 viewport, device pixel ratio 3, a 12 Mbps download cap and 42 ms latency. Check the renderer in the JSON before comparing results. Desktop emulation still uses the host CPU, GPU and drivers. Test touch, rotation and sustained performance on a physical phone as well.
