@@ -57,6 +57,16 @@ async function localJson(path: string) {
   }
 }
 
+export function queuePageView(id: string) {
+  // Set the global defaults before tag initialization. A per-event override
+  // alone can leave the initial automatic page view with the full document URL.
+  const page = { page_location: location.origin + "/", page_title: "Virtual Library", page_referrer: "",
+    allow_google_signals: false, allow_ad_personalization_signals: false, allow_enhanced_conversions: false };
+  gtag("set", page);
+  gtag("js", new Date());
+  gtag("config", id, { ...page, send_page_view: true });
+}
+
 function setTracking(id: string, allowed: boolean) {
   const key = `ga-disable-${id}` as const;
   window[key] = !allowed;
@@ -72,12 +82,7 @@ function setTracking(id: string, allowed: boolean) {
   window.gtag = gtag;
   gtag("consent", "default", { ...denied, analytics_storage: "granted" });
   gtag("set", "url_passthrough", false);
-  gtag("js", new Date());
-  // The library has one page. Never derive event fields from books, searches or URL parameters.
-  const page = { page_location: location.origin + "/", page_title: "Virtual Library", page_referrer: "" };
-  gtag("config", id, { ...page, send_page_view: false, allow_google_signals: false,
-    allow_ad_personalization_signals: false, allow_enhanced_conversions: false });
-  gtag("event", "page_view", { ...page, send_to: id });
+  queuePageView(id);
   const script = document.createElement("script");
   script.async = true;
   script.referrerPolicy = "no-referrer";
