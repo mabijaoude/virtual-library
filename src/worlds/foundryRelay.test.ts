@@ -18,6 +18,7 @@ vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useMemo: (create: () => unknown) => create(),
   useRef: (current: unknown) => ({ current }),
+  useLayoutEffect: (effect: () => void) => { hooks.effects.push(effect); },
   useEffect: (effect: () => void) => { hooks.effects.push(effect); }
 }));
 vi.mock("@react-three/fiber", async (original) => ({

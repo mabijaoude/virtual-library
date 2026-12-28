@@ -2,8 +2,9 @@ import { RoundedBox, useTexture } from "@react-three/drei";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Shelf } from "../types";
-import { getBayAnchor, getShelfKitDimensions, getShelfTop, SCROLL_CELL_BASE_Y, SCROLL_CELL_SPACING, SHELF_BOARD_BASE_Y, SHELF_ROW_SPACING } from "./layout";
+import { getBayAnchor, getShelfKitDimensions, getShelfTop } from "./layout";
 import { SCROLL_BAY_DESIGN } from "./scrollBay";
+import { scrollFrames, shelfFrames, usesOccupiedShelfBackPanel, usesPersistentShelfBackPanel } from "./shelfFrames";
 import { reserveFittings } from "./reserve";
 import { caseShading } from "./caseShading";
 import { caseFinish } from "./caseFinish";
@@ -16,7 +17,7 @@ type BoxTransform = {
   rotation?: [number, number, number];
 };
 
-export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1, aoMap, finish }: {
+export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness = 0, emissive, emissiveIntensity = 0, castShadow = true, receiveShadow = true, map, normalMap, roughnessMap, normalScale = 0.28, envMapIntensity = 1, aoMap, finish, toneMapped = true }: {
   finish?: NonNullable<ReturnType<typeof caseFinish>> & { detail: Float32Array };
   transforms: BoxTransform[];
   aoMap?: THREE.Texture;
@@ -32,9 +33,10 @@ export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness =
   roughnessMap?: THREE.Texture;
   normalScale?: number;
   envMapIntensity?: number;
+  toneMapped?: boolean;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const matrix = new THREE.Matrix4();
     const quaternion = new THREE.Quaternion();
     const position = new THREE.Vector3();
@@ -62,7 +64,7 @@ export function InstancedBoxes({ transforms, color, roughness = 0.7, metalness =
       <boxGeometry>
         {finish && <instancedBufferAttribute attach="attributes-detail" args={[finish.detail, 1]} />}
       </boxGeometry>
-      <meshStandardMaterial {...finish?.material} color={color} map={map} aoMap={aoMap} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
+      <meshStandardMaterial {...finish?.material} toneMapped={toneMapped} color={color} map={map} aoMap={aoMap} normalMap={normalMap} normalScale={normalMap ? new THREE.Vector2(normalScale, normalScale) : undefined} roughnessMap={roughnessMap} roughness={roughness} metalness={metalness} envMapIntensity={envMapIntensity} emissive={emissive || "#000"} emissiveIntensity={emissiveIntensity} />
     </instancedMesh>
   );
 }
@@ -265,11 +267,16 @@ function ShelfBayList({ shelves, world, quality, shelfMaps }: ShelfBaysProps & {
   return (
     <group>
       <InstancedBoxes transforms={reserve} finish={finish} aoMap={shading.drawers} color="#ffffff" roughness={0.69} metalness={0.12} castShadow={false} />
+      <ShelfFrames shelves={shelves} world={world} shading={shading} shelfMaps={shelfMaps} castShadow={quality === "cinematic"} />
       {shelves.map((shelf) => {
-        const anchor = getBayAnchor(world, shelf.bayIndex || 0);
+        if (!shelf.occupiedRows?.length) return null;
+        const anchor = getBayAnchor(world, shelf.bayIndex ?? 0);
+        const top = getShelfTop(world);
+        const { shelfDepth } = getShelfKitDimensions(world, anchor.width);
         return (
           <group key={shelf.id} position={anchor.position} rotation-y={anchor.rotationY}>
-            <ShelfBay shelf={shelf} width={anchor.width} world={world} shading={shading} detailed={Boolean(shelf.occupiedRows?.length)} shelfMaps={shelfMaps} castShadow={quality === "cinematic"} />
+            <ShelfCrown width={anchor.width} top={top} world={world} />
+            <ShelfPlaque label={shelf.label} width={anchor.width} top={top} shelfDepth={shelfDepth} world={world} />
           </group>
         );
       })}
@@ -307,20 +314,18 @@ function shelfMaterialUrls(world: WorldDefinition) {
   return { primary, panel, hardware };
 }
 
-export function usesOccupiedShelfBackPanel(worldId: WorldDefinition["id"]) {
-  return worldId === "lunar" || worldId === "arkship";
-}
-
-export function usesPersistentShelfBackPanel(worldId: WorldDefinition["id"]) {
-  return worldId !== "alexandria" && !usesOccupiedShelfBackPanel(worldId);
-}
-
+export { usesOccupiedShelfBackPanel, usesPersistentShelfBackPanel } from "./shelfFrames";
 export { getShelfKitDimensions } from "./layout";
 
-const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed, shelfMaps, castShadow }: { shelf: Shelf; width: number; world: WorldDefinition; shading: ReturnType<typeof caseShading>; detailed: boolean; shelfMaps?: ShelfMaps; castShadow: boolean }) {
-  const top = getShelfTop(world);
-  const boards = [...Array.from({ length: 5 }, (_, index) => SHELF_BOARD_BASE_Y + index * SHELF_ROW_SPACING), top];
-  const { highTech, shelfDepth, uprightWidth, uprightCenter, boardWidth, trimWidth } = getShelfKitDimensions(world, width);
+const ShelfFrames = memo(function ShelfFrames({ shelves, world, shading, shelfMaps, castShadow }: {
+  shelves: Shelf[];
+  world: WorldDefinition;
+  shading: ReturnType<typeof caseShading>;
+  shelfMaps?: ShelfMaps;
+  castShadow: boolean;
+}) {
+  const parts = useMemo(() => shelfFrames(world, shelves), [world, shelves]);
+  const { highTech } = getShelfKitDimensions(world, world.bays[0].width);
   const primaryMaps = shelfMaps ? { map: shelfMaps.primaryMap, normalMap: shelfMaps.primaryNormalMap, roughnessMap: shelfMaps.primaryRoughnessMap } : {};
   const panelMaps = shelfMaps?.panelMap
     ? { map: shelfMaps.panelMap, normalMap: shelfMaps.panelNormalMap, roughnessMap: shelfMaps.panelRoughnessMap }
@@ -338,12 +343,6 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed
     emissive: shelfBackColor,
     emissiveIntensity: world.id === "gothic" || world.id === "deco" || world.id === "foundry" ? 0.13 : 0.075
   } : {};
-  const boardTransforms: BoxTransform[] = boards.map((y) => ({ position: [0, y, 0], scale: [boardWidth, world.id === "gothic" ? 0.12 : 0.105, shelfDepth] }));
-  const backTransforms: BoxTransform[] = [{ position: [0, top / 2, -shelfDepth / 2 - 0.055], scale: [boardWidth, top, 0.1] }];
-  const uprightTransforms: BoxTransform[] = [-1, 1].map((side) => ({ position: [side * uprightCenter, top / 2, -0.04], scale: [uprightWidth, top + 0.18, shelfDepth + 0.12] }));
-  const frontEdgeTransforms: BoxTransform[] = boards.map((y) => ({ position: [0, y + 0.037, shelfDepth / 2 + 0.028], scale: [trimWidth, 0.07, 0.055] }));
-  const backPanelTransforms: BoxTransform[] = Array.from({ length: 5 }, (_, row) => ({ position: [0, SHELF_BOARD_BASE_Y + SHELF_ROW_SPACING * row + 0.51, -shelfDepth / 2 - 0.002], scale: [boardWidth - 0.18, 0.82, 0.028] }));
-  const shelfLightTransforms: BoxTransform[] = boards.slice(1).map((y) => ({ position: [0, y - 0.068, shelfDepth / 2 + 0.018], scale: [trimWidth - 0.3, 0.018, 0.025] }));
   const woodFill = world.id === "modern" ? { emissive: "#ac7946", emissiveIntensity: 0.26 }
     : world.id === "heritage" ? { emissive: "#5a2e1e", emissiveIntensity: 0.055 }
     : world.id === "gothic" ? { emissive: "#854d32", emissiveIntensity: 0.097 } : {};
@@ -355,23 +354,16 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed
 
   return (
     <group>
-      {persistentBackPanel && <InstancedBoxes transforms={backTransforms} aoMap={shading.backing} color={shelfBackColor} roughness={0.76} {...panelMaps} {...shelfBackFill} {...satinFinish} normalScale={0.18} castShadow={false} />}
-      {detailed && keepBackPanel && <InstancedBoxes transforms={backTransforms} aoMap={shading.backing} color={world.scene.shelfDark} roughness={0.8} {...panelMaps} {...satinFinish} normalScale={0.18} castShadow={castShadow} />}
-      {detailed && keepBackPanel && <InstancedBoxes transforms={backPanelTransforms} aoMap={shading.panel} color={world.scene.shelf} roughness={0.72} metalness={world.id === "arkship" ? 0.28 : 0} {...panelMaps} envMapIntensity={usesSatinShelfFinish(world.id) ? 0.24 : 1} normalScale={0.16} castShadow={castShadow} />}
-      <InstancedBoxes transforms={boardTransforms} color={boardTint} roughness={highTech ? 0.48 : 0.65} metalness={world.id === "foundry" || world.id === "arkship" ? 0.38 : world.id === "modern" || world.id === "lunar" ? 0.06 : 0.01} {...primaryMaps} {...woodFill} {...satinFinish} normalScale={0.2} castShadow={castShadow} />
-      {(persistentBackPanel || detailed) && <InstancedBoxes transforms={frontEdgeTransforms} color={edgeTint} roughness={0.42} metalness={highTech ? 0.66 : 0.08} {...hardwareMaps} {...satinFinish} normalScale={0.16} castShadow={castShadow} />}
-      <InstancedBoxes transforms={uprightTransforms} color={edgeTint} roughness={0.5} metalness={highTech ? 0.48 : 0.02} {...hardwareMaps} {...woodFill} {...satinFinish} normalScale={0.16} castShadow={castShadow} />
-      {(world.id === "modern" || world.id === "deco" || world.id === "foundry" || world.id === "lunar" || world.id === "arkship") && (
-        <InstancedBoxes transforms={shelfLightTransforms} color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={world.id === "foundry" ? 0.82 : 0.72} roughness={0.2} castShadow={false} />
-      )}
-      <mesh position={[0, 0.18, 0]} castShadow={castShadow} receiveShadow>
-        <boxGeometry args={[width + 0.62, 0.28, shelfDepth + 0.2]} />
-        <meshStandardMaterial color={world.scene.shelfDark} roughness={0.58} metalness={world.id === "foundry" || world.id === "arkship" ? 0.5 : 0.02} />
-      </mesh>
-      <ShelfCrown width={width} top={top} world={world} detailed={detailed} />
-      {detailed && (
-        <ShelfPlaque label={shelf.label} width={width} top={top} shelfDepth={shelfDepth} world={world} />
-      )}
+      {persistentBackPanel && <InstancedBoxes transforms={parts.backs} aoMap={shading.backing} color={shelfBackColor} roughness={0.76} {...panelMaps} {...shelfBackFill} {...satinFinish} normalScale={0.18} castShadow={false} />}
+      {keepBackPanel && <InstancedBoxes transforms={parts.backs} aoMap={shading.backing} color={world.scene.shelfDark} roughness={0.8} {...panelMaps} {...satinFinish} normalScale={0.18} castShadow={castShadow} />}
+      {keepBackPanel && <InstancedBoxes transforms={parts.panels} aoMap={shading.panel} color={world.scene.shelf} roughness={0.72} metalness={world.id === "arkship" ? 0.28 : 0} {...panelMaps} envMapIntensity={usesSatinShelfFinish(world.id) ? 0.24 : 1} normalScale={0.16} castShadow={castShadow} />}
+      <InstancedBoxes transforms={parts.boards} color={boardTint} roughness={highTech ? 0.48 : 0.65} metalness={world.id === "foundry" || world.id === "arkship" ? 0.38 : world.id === "modern" || world.id === "lunar" ? 0.06 : 0.01} {...primaryMaps} {...woodFill} {...satinFinish} normalScale={0.2} castShadow={castShadow} />
+      <InstancedBoxes transforms={parts.edges} color={edgeTint} roughness={0.42} metalness={highTech ? 0.66 : 0.08} {...hardwareMaps} {...satinFinish} normalScale={0.16} castShadow={castShadow} />
+      <InstancedBoxes transforms={parts.uprights} color={edgeTint} roughness={0.5} metalness={highTech ? 0.48 : 0.02} {...hardwareMaps} {...woodFill} {...satinFinish} normalScale={0.16} castShadow={castShadow} />
+      <InstancedBoxes transforms={parts.lights} color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={world.id === "foundry" ? 0.82 : 0.72} roughness={0.2} castShadow={false} />
+      <InstancedBoxes transforms={parts.bases} color={world.scene.shelfDark} roughness={0.58} metalness={world.id === "foundry" || world.id === "arkship" ? 0.5 : 0.02} castShadow={castShadow} />
+      <InstancedBoxes transforms={parts.caps} color={world.scene.trim} roughness={0.46} metalness={world.id === "modern" || world.id === "foundry" ? 0.55 : 0.04} castShadow={castShadow} receiveShadow={false} />
+      <InstancedBoxes transforms={parts.strips} color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={0.9} toneMapped={false} roughness={1} castShadow={false} receiveShadow={false} />
     </group>
   );
 });
@@ -508,21 +500,6 @@ function TexturedScrollBays(props: ScrollBaysProps) {
   return <ScrollBayList {...props} cedarMaps={cedarMaps} />;
 }
 
-function ScrollBayList({ shelves, world, quality, cedarMaps }: ScrollBaysProps & { cedarMaps?: ScrollShelfMaps }) {
-  return (
-    <group>
-      {shelves.map((shelf) => {
-        const anchor = getBayAnchor(world, shelf.bayIndex || 0);
-        return (
-          <group key={shelf.id} position={anchor.position} rotation-y={anchor.rotationY}>
-            <ScrollBay shelf={shelf} width={anchor.width} world={world} cedarMaps={cedarMaps} castShadow={quality === "cinematic"} />
-          </group>
-        );
-      })}
-    </group>
-  );
-}
-
 type ScrollShelfMaps = {
   cedarMap: THREE.Texture;
   cedarNormalMap: THREE.Texture;
@@ -532,14 +509,9 @@ type ScrollShelfMaps = {
   liningRoughnessMap: THREE.Texture;
 };
 
-const ScrollBay = memo(function ScrollBay({ shelf, width, world, cedarMaps, castShadow }: {
-  shelf: Shelf;
-  width: number;
-  world: WorldDefinition;
-  cedarMaps?: ScrollShelfMaps;
-  castShadow: boolean;
-}) {
-  const top = getShelfTop(world) - 0.08;
+function ScrollBayList({ shelves, world, quality, cedarMaps }: ScrollBaysProps & { cedarMaps?: ScrollShelfMaps }) {
+  const parts = useMemo(() => scrollFrames(world, shelves), [world, shelves]);
+  const castShadow = quality === "cinematic";
   const {
     cedarMap,
     cedarNormalMap: cedarNormal,
@@ -548,129 +520,32 @@ const ScrollBay = memo(function ScrollBay({ shelf, width, world, cedarMaps, cast
     liningNormalMap: liningNormal,
     liningRoughnessMap: liningRoughness
   } = cedarMaps || {};
-  const slotSpacing = width / 16;
-  const halfX = slotSpacing * 0.49;
-  const halfY = 0.43;
-  const edgeLength = Math.hypot(halfX, halfY);
-  const edgeAngle = Math.atan2(halfY, halfX);
-  const shell = useMemo<BoxTransform[]>(() => [
-    { position: [0, 0.2, SCROLL_BAY_DESIGN.outerCenterZ], scale: [width + 0.65, 0.32, SCROLL_BAY_DESIGN.outerDepth] },
-    { position: [-(width / 2 + 0.2), top / 2, SCROLL_BAY_DESIGN.outerCenterZ], scale: [0.28, top + 0.2, SCROLL_BAY_DESIGN.outerDepth] },
-    { position: [width / 2 + 0.2, top / 2, SCROLL_BAY_DESIGN.outerCenterZ], scale: [0.28, top + 0.2, SCROLL_BAY_DESIGN.outerDepth] },
-    { position: [0, top, SCROLL_BAY_DESIGN.outerCenterZ], scale: [width + 0.68, 0.28, SCROLL_BAY_DESIGN.outerDepth] }
-  ], [top, width]);
-  const slotDividers = useMemo<BoxTransform[]>(() => {
-    const transforms: BoxTransform[] = [];
-    for (let row = 0; row < 5; row += 1) {
-      const centerY = SCROLL_CELL_BASE_Y + row * SCROLL_CELL_SPACING;
-      for (let slot = 0; slot < 14; slot += 1) {
-        const centerX = -(13 * slotSpacing) / 2 + slot * slotSpacing;
-        transforms.push(
-          { position: [centerX - halfX / 2, centerY + halfY / 2, SCROLL_BAY_DESIGN.slotDividerCenterZ], scale: [edgeLength, 0.028, SCROLL_BAY_DESIGN.slotDividerDepth], rotation: [0, 0, edgeAngle] },
-          { position: [centerX + halfX / 2, centerY + halfY / 2, SCROLL_BAY_DESIGN.slotDividerCenterZ], scale: [edgeLength, 0.028, SCROLL_BAY_DESIGN.slotDividerDepth], rotation: [0, 0, -edgeAngle] },
-          { position: [centerX - halfX / 2, centerY - halfY / 2, SCROLL_BAY_DESIGN.slotDividerCenterZ], scale: [edgeLength, 0.028, SCROLL_BAY_DESIGN.slotDividerDepth], rotation: [0, 0, -edgeAngle] },
-          { position: [centerX + halfX / 2, centerY - halfY / 2, SCROLL_BAY_DESIGN.slotDividerCenterZ], scale: [edgeLength, 0.028, SCROLL_BAY_DESIGN.slotDividerDepth], rotation: [0, 0, edgeAngle] }
-        );
-      }
-    }
-    return transforms;
-  }, [edgeAngle, edgeLength, halfX, halfY, slotSpacing]);
-  const bronzeDetails = useMemo<BoxTransform[]>(() => {
-    const transforms: BoxTransform[] = [
-      { position: [0, 0.43, SCROLL_BAY_DESIGN.frontTrimZ], scale: [width + 0.3, 0.045, 0.05] },
-      { position: [0, top - 0.13, SCROLL_BAY_DESIGN.frontTrimZ], scale: [width + 0.3, 0.045, 0.05] },
-      { position: [-(width / 2 + 0.06), top / 2, SCROLL_BAY_DESIGN.frontTrimZ], scale: [0.04, top - 0.35, 0.05] },
-      { position: [width / 2 + 0.06, top / 2, SCROLL_BAY_DESIGN.frontTrimZ], scale: [0.04, top - 0.35, 0.05] }
-    ];
-    for (let index = 0; index < 9; index += 1) {
-      transforms.push({ position: [-width / 2 + 0.28 + index * ((width - 0.56) / 8), top + 0.205, SCROLL_BAY_DESIGN.frontTrimZ - 0.03], scale: [0.11, 0.13, 0.075] });
-    }
-    return transforms;
-  }, [top, width]);
-  const primaryLabel = shelf.label || shelf.sectionLabel;
-  const authorRange = shelf.authorRange && shelf.authorRange !== primaryLabel ? shelf.authorRange : undefined;
   const shellFill = { emissive: "#764224", emissiveIntensity: 0.19 };
-  const panelFill = { emissive: "#43271b", emissiveIntensity: 0.16 };
-
+  const d = SCROLL_BAY_DESIGN;
   return (
     <group>
-      <mesh position={[0, top / 2, SCROLL_BAY_DESIGN.rearPanelZ]} receiveShadow>
-        <boxGeometry args={[width + 0.35, top, SCROLL_BAY_DESIGN.rearPanelDepth]} />
-        <meshStandardMaterial color={SCROLL_BAY_DESIGN.liningColor} map={liningMap} normalMap={liningNormal} normalScale={new THREE.Vector2(0.1, 0.1)} roughnessMap={liningRoughness} roughness={0.86} emissive={SCROLL_BAY_DESIGN.liningEmissive} emissiveIntensity={0.055} />
-      </mesh>
-      <InstancedBoxes transforms={shell} color={cedarMap ? "#ffe1ba" : world.scene.shelf} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.3} roughness={0.62} metalness={0.01} castShadow={castShadow} {...shellFill} />
-      <InstancedBoxes transforms={slotDividers} color={SCROLL_BAY_DESIGN.dividerColor} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.34} roughness={SCROLL_BAY_DESIGN.dividerRoughness} metalness={SCROLL_BAY_DESIGN.dividerMetalness} castShadow={castShadow} emissive={SCROLL_BAY_DESIGN.dividerEmissive} emissiveIntensity={0.055} />
-      <InstancedBoxes transforms={bronzeDetails} color={world.scene.metal} roughness={0.3} metalness={0.66} castShadow={castShadow} />
-      <mesh position={[0, top + 0.35, SCROLL_BAY_DESIGN.outerCenterZ]} castShadow>
-        <boxGeometry args={[width + 0.38, 0.42, SCROLL_BAY_DESIGN.outerDepth - 0.1]} />
-        <meshStandardMaterial color={world.scene.shelfDark} map={cedarMap} normalMap={cedarNormal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cedarRoughness} roughness={0.58} {...panelFill} />
-      </mesh>
-      <mesh position={[0, top + 0.14, SCROLL_BAY_DESIGN.frontTrimZ]}>
-        <boxGeometry args={[width + 0.54, 0.052, 0.09]} />
-        <meshStandardMaterial color={world.scene.metal} metalness={0.72} roughness={0.3} />
-      </mesh>
-      <ScrollShelfPlaque primary={primaryLabel} secondary={authorRange} width={width} top={top} />
-    </group>
-  );
-});
-
-export function balanceScrollPlaqueLabel(label: string, targetLineLength = 30) {
-  const words = label.trim().split(/\s+/).filter(Boolean);
-  if (label.length <= targetLineLength || words.length < 2) return label.trim();
-  let bestIndex = 1;
-  let bestDelta = Number.POSITIVE_INFINITY;
-  for (let index = 1; index < words.length; index += 1) {
-    const first = words.slice(0, index).join(" ");
-    const second = words.slice(index).join(" ");
-    const overflow = Math.max(0, first.length - targetLineLength) + Math.max(0, second.length - targetLineLength);
-    const delta = Math.abs(first.length - second.length) + overflow * 5;
-    if (delta < bestDelta) {
-      bestDelta = delta;
-      bestIndex = index;
-    }
-  }
-  return `${words.slice(0, bestIndex).join(" ")}\n${words.slice(bestIndex).join(" ")}`;
-}
-
-function ScrollShelfPlaque({ primary, secondary, width, top }: {
-  primary: string;
-  secondary?: string;
-  width: number;
-  top: number;
-}) {
-  const balanced = balanceScrollPlaqueLabel(primary, 28);
-  const lineCount = balanced.includes("\n") ? 2 : 1;
-  const plateHeight = secondary ? (lineCount === 2 ? 0.64 : 0.54) : lineCount === 2 ? 0.53 : 0.44;
-  const plateWidth = width + 0.02;
-  const primarySize = THREE.MathUtils.clamp(width / Math.max(23, primary.length * 0.49), 0.13, 0.19);
-  const primaryY = secondary ? (lineCount === 2 ? 0.085 : 0.075) : 0;
-  return (
-    <group position={[0, top + 0.23, 0.62]}>
-      <mesh castShadow>
-        <boxGeometry args={[plateWidth, plateHeight, 0.075]} />
-        <meshStandardMaterial color="#2c170f" roughness={0.58} metalness={0.02} />
-      </mesh>
-      <mesh position={[0, -plateHeight / 2 + 0.035, 0.048]}>
-        <boxGeometry args={[plateWidth - 0.16, 0.035, 0.025]} />
-        <meshStandardMaterial color="#c59a55" metalness={0.72} roughness={0.28} />
-      </mesh>
-      <PlaqueLettering
-        label={balanced} secondary={secondary} size={primarySize} color="#f5e6bb" offset={primaryY}
-        width={plateWidth} height={plateHeight} z={0.055} serif
-      />
+      <InstancedBoxes transforms={parts.backs} color={d.liningColor} map={liningMap} normalMap={liningNormal} normalScale={0.1} roughnessMap={liningRoughness} roughness={0.86} emissive={d.liningEmissive} emissiveIntensity={0.055} castShadow={false} />
+      <InstancedBoxes transforms={parts.cases} color={cedarMap ? "#ffe1ba" : world.scene.shelf} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.3} roughness={0.62} metalness={0.01} castShadow={castShadow} {...shellFill} />
+      <InstancedBoxes transforms={parts.brass} color={world.scene.metal} roughness={0.3} metalness={0.66} castShadow={castShadow} />
+      <InstancedBoxes transforms={parts.headers} color={world.scene.shelfDark} map={cedarMap} normalMap={cedarNormal} normalScale={0.22} roughnessMap={cedarRoughness} roughness={0.58} emissive="#43271b" emissiveIntensity={0.16} castShadow={castShadow} receiveShadow={false} />
+      <InstancedBoxes transforms={parts.rails} color={world.scene.metal} metalness={0.72} roughness={0.3} castShadow={false} receiveShadow={false} />
+      <InstancedBoxes transforms={parts.plates} color="#2c170f" roughness={0.58} metalness={0.02} castShadow={castShadow} receiveShadow={false} />
+      <InstancedBoxes transforms={parts.strips} color="#c59a55" metalness={0.72} roughness={0.28} castShadow={false} receiveShadow={false} />
+      {parts.bays.map(({ id, anchor, cells, lettering }) => (
+        <group key={id} position={anchor.position} rotation-y={anchor.rotationY}>
+          <InstancedBoxes transforms={cells} color={d.dividerColor} map={cedarMap} normalMap={cedarNormal} roughnessMap={cedarRoughness} normalScale={0.34} roughness={d.dividerRoughness} metalness={d.dividerMetalness} castShadow={castShadow} emissive={d.dividerEmissive} emissiveIntensity={0.055} />
+          <group position={[0, parts.top + .23, .62]}>
+            <PlaqueLettering {...lettering} color="#f5e6bb" z={.055} serif />
+          </group>
+        </group>
+      ))}
     </group>
   );
 }
 
-function ShelfCrown({ width, top, world, detailed }: { width: number; top: number; world: WorldDefinition; detailed: boolean }) {
-  if (!detailed) {
-    return (
-      <group position={[0, top + 0.12, 0]}>
-        <mesh castShadow><boxGeometry args={[width + 0.66, 0.18, 0.78]} /><meshStandardMaterial color={world.scene.trim} roughness={0.46} metalness={world.id === "modern" || world.id === "foundry" ? 0.55 : 0.04} /></mesh>
-        {(world.id === "modern" || world.id === "deco" || world.id === "foundry") && <mesh position={[0, 0.11, 0.4]}><boxGeometry args={[width - 0.18, 0.025, 0.025]} /><meshStandardMaterial color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={0.9} toneMapped={false} /></mesh>}
-      </group>
-    );
-  }
+export { balanceScrollPlaqueLabel } from "./shelfFrames";
+
+function ShelfCrown({ width, top, world }: { width: number; top: number; world: WorldDefinition }) {
   if (world.id === "gothic") {
     return (
       <group position={[0, top + 0.15, -0.04]}>
