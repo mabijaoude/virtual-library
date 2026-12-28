@@ -4,9 +4,10 @@ import path from "node:path";
 import sharp from "sharp";
 
 const tourVideo = "docs/media/virtual-library-v2.mp4";
+const tourPage = "docs/tour/index.html";
 const poster = "docs/media/virtual-library-v2.jpg";
 const notes = "docs/releases/2.0.0.md";
-const required = [tourVideo, poster, notes, "LICENSE", "LICENSE-ASSETS.md", "ASSET_LICENSES.md", "THIRD_PARTY_NOTICES.md", "FORKING.md", "SECURITY.md", "docs/books.md", "docs/self-hosting.md", "docs/release-readiness.md", "public/DEPENDENCY_LICENSES.json"];
+const required = [tourPage, tourVideo, poster, notes, "LICENSE", "LICENSE-ASSETS.md", "ASSET_LICENSES.md", "THIRD_PARTY_NOTICES.md", "FORKING.md", "SECURITY.md", "docs/books.md", "docs/self-hosting.md", "docs/release-readiness.md", "public/DEPENDENCY_LICENSES.json"];
 for (const file of required) if (!existsSync(file)) throw new Error(`Missing release file: ${file}`);
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 if (pkg.license !== "MIT" || pkg.engines.node !== ">=22.12.0") throw new Error("Keep package licensing and minimum Vite-compatible Node version explicit.");
@@ -14,6 +15,12 @@ const readme = readFileSync("README.md", "utf8");
 if (readme.includes("\u2014")) throw new Error("README.md must not contain em dashes.");
 if (![tourVideo, poster, notes].every(file => readme.includes(`(${file})`))) {
   throw new Error("Link the v2 film, poster and release notes from the README.");
+}
+const player = readFileSync(tourPage, "utf8");
+if (!readme.includes(`(${poster})](https://virtual-library.codefactory.synology.me/tour/)`) ||
+    !player.includes('src="virtual-library-v2.mp4"') || !player.includes('poster="virtual-library-v2.jpg"') ||
+    [...player.matchAll(/data-start="(\d+)"/g)].map(m => m[1]).join(",") !== "4,11,18,24,28,32,36,42,49") {
+  throw new Error("Keep the README poster, video and nine film chapters connected.");
 }
 // A regular Git object also works in clones without LFS filters. Keep the
 // index before video data so players can start before the download finishes.

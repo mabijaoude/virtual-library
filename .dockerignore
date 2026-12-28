@@ -7,7 +7,9 @@ dist
 .cache
 .asset-cache
 art-source
-docs/media
+docs/media/*
+!docs/media/virtual-library-v2.jpg
+!docs/media/virtual-library-v2.mp4
 public/worlds/assets/models/*.raw.glb
 
 public/book-content

@@ -1,12 +1,14 @@
-# Virtual Library
+# Virtual Library 2.0
 
 Walk through nine 3D rooms built around your Markdown collection. Search for a passage, find its book on the shelf and open it in the built-in reader. The whole library runs in a browser and can be hosted as a static site.
 
-**[Watch the one-minute comparison](docs/media/virtual-library-v2.mp4)** · [Version 2.0 release notes and scene times](docs/releases/2.0.0.md) · [Try the live library](https://virtual-library.codefactory.synology.me/)
+**[Watch the one-minute comparison](https://virtual-library.codefactory.synology.me/tour/)** · [Walk through the live library](https://virtual-library.codefactory.synology.me/) · [Download v2.0.0](https://github.com/mabijaoude/virtual-library/releases/tag/v2.0.0)
 
-[![The same view from Alexandria in the first release and version 2.0. A bare hull on flat water becomes a rigged sailboat beside a working quay. Watch the tour.](docs/media/virtual-library-v2.jpg)](docs/media/virtual-library-v2.mp4)
+[![The same view from Alexandria in the first release and version 2.0. A bare hull on flat water becomes a rigged sailboat beside a working quay. Watch the tour.](docs/media/virtual-library-v2.jpg)](https://virtual-library.codefactory.synology.me/tour/)
 
-*Both sides follow the same camera route. The left shows v0.1.0 and the right shows v2.0.0, both in Cinematic. The [silent film](docs/media/virtual-library-v2.mp4) is a 1080p MP4. On GitHub, use the file’s download button if your browser shows a file page.*
+*The original release is on the left and v2.0.0 is on the right. Both cameras follow the same path in Cinematic quality. Watch the harbor at 0:04, the garden at 0:11 and the Heritage fireplace at 0:24.*
+
+[Film in this repository](docs/media/virtual-library-v2.mp4) · [Release notes and scene times](docs/releases/2.0.0.md) · [How to upgrade](docs/releases/2.0.0.md#upgrading-a-self-hosted-library)
 
 [Explore the rooms](#nine-rooms-one-collection) · [Controls](#walking-and-reading) · [Add books](#bring-your-own-books) · [Run locally](#run-locally) · [Self-host](#host-your-own-library)
 
@@ -15,6 +17,7 @@ Walk through nine 3D rooms built around your Markdown collection. Search for a p
 The [first release](https://github.com/mabijaoude/virtual-library/tree/v0.1.0) gave one collection nine homes. You could leave a book in an oak case and find it again as a papyrus scroll in Alexandria. Version 2.0 keeps that continuity and rebuilds the rooms around it.
 
 - **Look outside.** Follow a sailboat between the Alexandrian columns, look for butterflies in the terrace lavender or watch a courier overtake the Arkship on its voyage from Sol to Epsilon Eridani.
+- **Follow the firelight.** The Heritage hearth burns above glowing coals, water spills between the Renaissance basins and light passes through the Gothic rose window. Pause room motion to study a detail.
 - **Walk the aisles.** Each room has a scenic stop in **Controls**. Archive boxes and drawers clear a case at 35 of its 70 books. Touch and keyboard navigation both work with scrolls.
 - **Arrive sooner.** The preview stays in place through the first rendered view, including the shelves and labels. Auto adapts resolution as you move. Cinematic can add finer model detail in the background.
 
@@ -33,7 +36,7 @@ The [first release](https://github.com/mabijaoude/virtual-library/tree/v0.1.0) g
 2. Close the reader and select **Rooms** to visit another world. Your collection follows you.
 3. Open **Controls → Add & manage books → Add Markdown files**, or drop a `.md` file onto the application. It appears on your shelves and in search.
 
-The live demo may run an earlier release. Imported books stay in this browser on your device.
+Imported books stay in this browser on your device. Keep a copy of your original Markdown files.
 
 ## Nine rooms, one collection
 

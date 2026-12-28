@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nine rooms, side by side | Virtual Library 2.0</title>
+  <meta name="description" content="Take the same one-minute walk through Virtual Library's first release and version 2.0. Watch Alexandria's harbor, the Heritage fire and the view from the Arkship.">
+  <meta property="og:title" content="Virtual Library 2.0 · Nine rooms, side by side">
+  <meta property="og:description" content="The same camera path through both releases. Watch the one-minute film, then walk through the rooms yourself.">
+  <meta property="og:image" content="https://virtual-library.codefactory.synology.me/tour/virtual-library-v2.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/library.svg">
+  <style>
+    *{box-sizing:border-box}
+    body{background:#0c1e2a;color:#f8f1e4;margin:0 auto;width:min(1120px,92vw);font:1rem/1.55 system-ui,sans-serif;padding:0 0 3rem}
+    header,nav,footer{display:flex;gap:1.1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    header{padding:1.3rem 0;border-bottom:1px solid #294552}
+    header a:first-child{display:flex;align-items:center;gap:.65rem;color:#fff6e6;text-decoration:none;font:1.3rem Georgia,serif}
+    header a:last-child{background:#e2bd7f;color:#112331;padding:.65rem 1rem;border-radius:5px;font-weight:650;text-decoration:none}
+    a{color:#efd097;text-underline-offset:.22rem}
+    h1{font:400 clamp(2rem,5vw,3.8rem)/1.1 Georgia,serif;margin:1.6rem 0 .5rem;letter-spacing:-.02em}
+    p,footer{color:#c1d1dc;margin:.55rem 0 1.2rem}
+    video{display:block;width:100%;aspect-ratio:16/9;background:#07141b;border:1px solid #405765;border-radius:6px}
+    nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 1.5rem;margin:1.2rem 0}
+    button{background:none;text-align:left;color:inherit;font:inherit;min-height:46px;border:none;border-bottom:1px solid #294552;padding:.4rem .2rem;cursor:pointer}
+    button:hover,button:focus-visible{background:#1b3645}
+    time{font: .92rem monospace;color:#e2bd7f;margin-right:1rem}
+    footer{font-size:.93rem;margin-top:1.8rem}
+    @media(max-width:720px){nav{grid-template-columns:repeat(2,1fr);gap:0 12px}button{font-size:.87rem}time{font-size:.75rem;margin-right:.4rem}header{gap:.5rem}header a:first-child{font-size:1rem}header a:last-child{font-size:.84rem;padding:.65rem}footer{gap:.65rem}}
+  </style>
+</head>
+<body>
+  <header><a href="/"><img src="/library.svg" alt="" width="30" height="30">Virtual Library</a><a href="/?world=alexandria">Walk through Alexandria →</a></header>
+  <main>
+    <h1>Nine rooms, side by side</h1>
+    <p>One walk through two releases. The original is on the left and 2.0 is on the right. This one-minute film is silent.</p>
+    <video controls playsinline preload="metadata" poster="virtual-library-v2.jpg" aria-label="The original and rebuilt library rooms along matching camera paths" src="virtual-library-v2.mp4"></video>
+    <nav aria-label="Jump to a room in the film">
+      <button data-start="4"><time>0:04</time>Alexandria</button>
+      <button data-start="11"><time>0:11</time>Renaissance</button>
+      <button data-start="18"><time>0:18</time>Modern</button>
+      <button data-start="24"><time>0:24</time>Heritage</button>
+      <button data-start="28"><time>0:28</time>Art Deco</button>
+      <button data-start="32"><time>0:32</time>Gothic</button>
+      <button data-start="36"><time>0:36</time>Foundry</button>
+      <button data-start="42"><time>0:42</time>Lunar</button>
+      <button data-start="49"><time>0:49</time>Arkship</button>
+    </nav>
+  </main>
+  <footer>
+    <a href="https://github.com/mabijaoude/virtual-library/releases/tag/v2.0.0">Release notes and downloads</a>
+    <a href="virtual-library-v2.mp4" download>Download MP4 · 1080p</a>
+    <a href="/privacy.html">Privacy</a>
+  </footer>
+  <script>
+    const film = document.querySelector("video");
+    for (const button of document.querySelectorAll("button[data-start]")) {
+      button.addEventListener("click", () => {
+        film.currentTime = Number(button.dataset.start);
+        film.play().catch(() => film.focus());
+        film.scrollIntoView({ block: "nearest" });
+      });
+    }
+  </script>
+</body>
+</html>

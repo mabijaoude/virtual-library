@@ -22,4 +22,7 @@ COPY --chmod=755 scripts/40-library-runtime.sh /docker-entrypoint.d/40-library-r
 COPY public/runtime-config.json /etc/library-defaults.json
 COPY --from=build /app/dist /usr/share/nginx/html
 
+# Keep the optional film out of the initial page and the standalone site archive.
+COPY docs/tour/index.html docs/media/virtual-library-v2.jpg docs/media/virtual-library-v2.mp4 /usr/share/nginx/html/tour/
+
 EXPOSE 80
