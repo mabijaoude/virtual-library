@@ -106,6 +106,78 @@
       "height": 1280,
       "bytes": 906156,
       "sha256": "e702fcfafc4342363852d2f995fb56f0807d39fe45ee476ef11575d47330fb18"
+    },
+    {
+      "source": "art-source/generated/heritage-backplate.png",
+      "file": "assets/backplates/heritage-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 196376,
+      "sha256": "53298ca139dd7b18a0bf366236ff9e7685472e5437e48d4f698c7eae17041ea1"
+    },
+    {
+      "source": "art-source/generated/gothic-backplate.png",
+      "file": "assets/backplates/gothic-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 171932,
+      "sha256": "64889904a959b8827323548a61684b8177c421c609c6f289e17677f0d7c33070"
+    },
+    {
+      "source": "art-source/generated/modern-backplate.png",
+      "file": "assets/backplates/modern-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 294640,
+      "sha256": "a430c73cb62ac798df19cc023cfeb103c21bebad41813a4928e78af3173f092d"
+    },
+    {
+      "source": "art-source/generated/renaissance-backplate.png",
+      "file": "assets/backplates/renaissance-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 416288,
+      "sha256": "c94ce6d0ce1661484bb25689d036ec8340ace1583b28c30cd30a8ee8339c5683"
+    },
+    {
+      "source": "art-source/generated/foundry-backplate.png",
+      "file": "assets/backplates/foundry-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 305820,
+      "sha256": "549aaed618be542f126972e53f8c14149e228006063da755c99ab99cfe14436d"
+    },
+    {
+      "source": "art-source/generated/alexandria-backplate.png",
+      "file": "assets/backplates/alexandria-lite.webp",
+      "width": 2304,
+      "height": 1296,
+      "bytes": 268212,
+      "sha256": "e35d8e59f2ad6cc8addf125082b1a002f12f20dd4a4a7498624f9e4721b9f285"
+    },
+    {
+      "source": "art-source/generated/heritage-art.png",
+      "file": "assets/art/heritage-lite.webp",
+      "width": 1280,
+      "height": 640,
+      "bytes": 142356,
+      "sha256": "cb4df17e352f4612a1bf36c160b3b889ace4fe4323a5d63c2e82c199812767bd"
+    },
+    {
+      "source": "art-source/generated/gothic-art.png",
+      "file": "assets/art/gothic-lite.webp",
+      "width": 1280,
+      "height": 1280,
+      "bytes": 431282,
+      "sha256": "903dd876bd6f58134c64ae0fb650697b2019251ddf6857d32e5bff1b64e19c5e"
+    },
+    {
+      "source": "art-source/generated/alexandria-art.png",
+      "file": "assets/art/alexandria-lite.webp",
+      "width": 1280,
+      "height": 640,
+      "bytes": 273750,
+      "sha256": "bda5ca49c03ca393279b91560d8421478d8e3531a84adcb076348a3792518a6e"
     }
   ]
 }

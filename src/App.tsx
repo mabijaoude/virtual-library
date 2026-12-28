@@ -42,7 +42,7 @@ import { getWorld, WORLDS, worldCssVariables, type WorldId } from "./worlds/regi
 import type { Book, BookDetail, LibraryManifest, ResolvedBook, SceneMode, SearchCapabilities, SearchGroup, SearchMatch, SearchPassageHit, SnippetPart } from "./types";
 import type { ReaderLoadRequest } from "./components/Reader";
 import { beginRoomPerformance, finishRoomPerformance, markPerformance, measurePerformance, observeRoomWork, PERFORMANCE_MARKS } from "./performance";
-import type { QualityPreference, SceneLoadProgress } from "./worlds/types";
+import type { QualityPreference, SceneLoadProgress, WorldModule } from "./worlds/types";
 import {
   browserSearchDocuments,
   clearBrowserBooks,
@@ -60,12 +60,18 @@ import {
 const loadReader = () => import("./components/Reader");
 const Reader = lazy(loadReader);
 const loadLibraryScene = () => import("./components/LibraryScene");
-const LibraryScene = lazy(loadLibraryScene);
+type RoomCode = {
+  id: WorldId;
+  retry: number;
+  Scene: Awaited<ReturnType<typeof loadLibraryScene>>["default"];
+  clearFailedScene: () => void;
+  Environment: WorldModule["default"];
+};
 
 type InspectorTab = "overview" | "toc" | "source";
 type ReaderState = { request: ReaderLoadRequest; match?: SearchMatch; find?: string };
 type SceneLoadPhase = "preview" | "loading-code" | "loading-model" | "finishing" | "ready" | "error";
-const EMPTY_SCENE_PROGRESS: SceneLoadProgress = { stage: "code", completed: 0, total: 8, ratio: 0 };
+const EMPTY_SCENE_PROGRESS: SceneLoadProgress = { stage: "code", completed: 0, total: 9, ratio: 0 };
 const COMPLETE_ROOM_LOAD_BUDGET_MS = 15_000;
 
 const GENERIC_HEADING = /^(contents|index|copyright|dedication|acknowledgments?|notes?|bibliography|about the author|cover art)$/i;
@@ -110,6 +116,8 @@ export default function App() {
   const [reader, setReader] = useState<ReaderState>();
   const [worldId, setWorldId] = useState<WorldId>(() => getWorld(REQUESTED_WORLD || localStorage.getItem(`${edition.storageNamespace}:world`)).id);
   const [sceneRequested, setSceneRequested] = useState(false);
+  const [roomCode, setRoomCode] = useState<RoomCode>();
+  const LibraryScene = roomCode?.Scene;
   const [scenePhase, setScenePhase] = useState<SceneLoadPhase>("preview");
   const [sceneProgress, setSceneProgress] = useState<SceneLoadProgress>(EMPTY_SCENE_PROGRESS);
   const [sceneError, setSceneError] = useState<string>();
@@ -237,11 +245,23 @@ export default function App() {
   }, [catalogRetry, scopeId, starterBooksHidden]);
 
   useEffect(() => {
-    if (!manifest || !sceneEnabled || sceneRequested) return;
-    const frame = window.requestAnimationFrame(() => beginSceneLoad());
-    return () => window.cancelAnimationFrame(frame);
-  }, [manifest, sceneEnabled, sceneRequested]);
-
+    if (!sceneEnabled) return;
+    if (!sceneRequested) beginSceneLoad();
+    // Fetch only the selected room. Start beside the catalogue instead of
+    // serializing two lazy boundaries and their fallback commit intervals.
+    let current = true;
+    const room = getWorld(worldId);
+    void Promise.all([loadLibraryScene(), room.load()]).then(([scene, environment]) => {
+      if (!current) return;
+      scene.preloadScene(room, qualityPreference);
+      setRoomCode({ id: worldId, retry: sceneRetry, Scene: scene.default, Environment: environment.default, clearFailedScene: scene.clearFailedScene });
+    }).catch((reason) => {
+      if (!current) return;
+      setSceneError(reason instanceof Error ? reason.message : String(reason));
+      setScenePhase("error");
+    });
+    return () => { current = false; };
+  }, [sceneEnabled, worldId, sceneRetry]);
 
   useEffect(() => {
     if (!searching) {
@@ -785,14 +805,21 @@ export default function App() {
     >
       {error && <div className="catalog-error" role="status"><span>{error}</span><button type="button" onClick={() => setCatalogRetry((value) => value + 1)}>Retry</button></div>}
       <div className="scene-preview" style={{ backgroundImage: `url(${world.preview})` }} aria-hidden="true" />
-      {sceneRequested && sceneEnabled && (
+      {sceneRequested && sceneEnabled && LibraryScene && (
         <AsyncBoundary
           resetKey={`${world.id}:${sceneRetry}`}
-          fallback={(nextError) => <SceneFailureReporter error={nextError} onReport={(message) => (setSceneError(message), setScenePhase("error"))} />}
+          fallback={(nextError) => (
+            <SceneFailureReporter error={nextError} onReport={(message) => {
+              roomCode?.clearFailedScene();
+              setSceneError(message);
+              setScenePhase("error");
+            }} />
+          )}
         >
           <Suspense fallback={null}>
             <LibraryScene
               key={sceneRetry}
+              environment={roomCode?.id === worldId && roomCode.retry === sceneRetry ? roomCode.Environment : undefined}
               manifest={manifest}
               world={world}
               selectedBookId={selectedId}
@@ -1622,12 +1649,12 @@ function WorldRevealGate({ phase, progress, world }: { phase: SceneLoadPhase; pr
   const copy = progress.stage === "code"
     ? "Opening the room"
     : progress.stage === "architecture"
-      ? "Building the complete architecture"
+      ? "Preparing the room"
       : progress.stage === "collection"
         ? "Placing the collection"
         : progress.stage === "lighting"
-          ? "Lighting the final details"
-          : "Your room is ready";
+          ? "Preparing the lighting"
+          : "Drawing the first view";
   const percent = Math.round(progress.ratio * 100);
   return (
     <section
@@ -1641,7 +1668,7 @@ function WorldRevealGate({ phase, progress, world }: { phase: SceneLoadPhase; pr
       <div className="world-reveal-status" role="status">
         <Loader2 className="spin" size={17} />
         <span><small>{world.era}</small><strong>{copy}</strong></span>
-        {longWait && <p>The room is assembling behind the veil. Exploration unlocks when every detail is in place.</p>}
+        {longWait && <p>You can start browsing books while the room loads.</p>}
         <div className="world-reveal-progress" aria-label={`${percent}% complete`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} role="progressbar">
           <span style={{ width: `${Math.max(4, percent)}%` }} />
         </div>

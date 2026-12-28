@@ -12,6 +12,15 @@ import { planetPosition, satellitePosition } from "./starboard";
 import { createLunarTerrain, createLunarTracks, createRegolithGrain, lunarSurfaceSampler } from "./lunarTerrain";
 
 const LUNAR_EXTERIOR_LAYER = 2;
+// Stable keys let drei share decoded maps across reader, focus and HUD updates.
+const lunarTextures = {
+  color: "/worlds/assets/exteriors/lunar-surface-color.webp",
+  earth: "/worlds/assets/exteriors/earth-blue-marble.webp"
+};
+const arkshipTextures = {
+  nebula: "/worlds/assets/exteriors/arkship-nebula.webp",
+  planet: "/worlds/assets/exteriors/arkship-planet.webp"
+};
 
 export const ARKSHIP_EXTERIOR_DESIGN = {
   starCount: { lite: 720, balanced: 1650, cinematic: 3000 },
@@ -43,10 +52,7 @@ export function LunarExterior({ world, quality, reducedMotion }: {
   const illumination = useMemo(() => regolithLight(location, shade.texture, feed), [location, shade, feed]);
   const tracksLight = useMemo(() => regolithLight(location, shade.texture, feed, true), [location, shade, feed]);
   const weather = useMemo(() => planetWeather(time), [time]);
-  const sourceMaps = useTexture({
-    color: "/worlds/assets/exteriors/lunar-surface-color.webp",
-    earth: "/worlds/assets/exteriors/earth-blue-marble.webp"
-  });
+  const sourceMaps = useTexture(lunarTextures);
   const maps = useMemo(() => {
     const color = sourceMaps.color.clone();
     const grain = createRegolithGrain();
@@ -54,12 +60,10 @@ export function LunarExterior({ world, quality, reducedMotion }: {
     color.colorSpace = earth.colorSpace = THREE.SRGBColorSpace;
     grain.colorSpace = THREE.NoColorSpace;
     for (const texture of [color, grain]) {
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.wrapT = THREE.RepeatWrapping;
+      texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
       texture.anisotropy = quality === "cinematic" ? 8 : 3;
       texture.needsUpdate = true;
     }
-    color.wrapS = color.wrapT = grain.wrapS = grain.wrapT = THREE.MirroredRepeatWrapping;
     earth.wrapS = THREE.RepeatWrapping;
     earth.wrapT = THREE.ClampToEdgeWrapping;
     earth.anisotropy = quality === "cinematic" ? 8 : 3;
@@ -310,10 +314,7 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
   quality: ResolvedQuality;
   reducedMotion: boolean;
 }) {
-  const sourceMaps = useTexture({
-    nebula: "/worlds/assets/exteriors/arkship-nebula.webp",
-    planet: "/worlds/assets/exteriors/arkship-planet.webp"
-  });
+  const sourceMaps = useTexture(arkshipTextures);
   const maps = useMemo(() => {
     const nebula = sourceMaps.nebula.clone();
     const planet = sourceMaps.planet.clone();

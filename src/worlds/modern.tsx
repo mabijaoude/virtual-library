@@ -1,6 +1,7 @@
 import { AssetWorld } from "./AssetWorld";
 import { ModernMuseumExterior } from "./ModernExterior";
 import { campusSurfaces } from "./campus";
+import { roomImage } from "./loading";
 import { getWorld } from "./registry";
 import type { WorldEnvironmentProps } from "./types";
 
@@ -16,7 +17,7 @@ export default function ModernWorld(props: WorldEnvironmentProps) {
         <ModernMuseumExterior
           quality={props.quality}
           reducedMotion={props.reducedMotion}
-          backplateUrl={world.assets.backplate!}
+          backplateUrl={roomImage(world.assets.backplate!, props.quality)}
         />
       )}
     />

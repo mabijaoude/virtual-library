@@ -286,20 +286,20 @@ describe("world assets", () => {
       /quality === "cinematic" && world\.id !== "gothic"[\s\S]*?<Environment files=\{world\.assets\.environment\}/,
     );
     expect(sceneSource).toContain("<ScenePresentation ready={fullyReady}");
-    expect(sceneSource).toContain("gl.compileAsync(scene, camera)");
+    expect(sceneSource).toContain("prepareScene(gl, camera, scene, scene, composed, signal)");
     expect(appSource).toContain("fetch(world.assets.fallbackModel");
     expect(appSource).not.toMatch(
       /fetch\(world\.assets\.(?:environment|backplate|art)/,
     );
     expect(documentSource).not.toContain('"/worlds/assets/environments/" + world');
-    expect(documentSource).toContain('world + "-lite.glb?v=" + assetRevision + "&startup=" + fallbackRevision');
-    expect(documentSource).not.toContain('world + "-cinematic.glb?v=" + assetRevision');
+    expect(documentSource).toContain('preload(room.model, "fetch", "high", true)');
+    expect(documentSource).not.toContain("completeModel");
   });
 
   it("keeps the startup shell and preloads aligned with the Modern Archive default", () => {
     const documentSource = readFileSync(path.join(root, "index.html"), "utf8");
-    expect(documentSource).toContain('var worlds = ["modern", "heritage", "gothic"');
-    expect(documentSource).toContain('worlds.indexOf(stored) >= 0 ? stored : "modern"');
+    expect(documentSource).toContain("var plans = __WORLD_ASSET_REVISIONS__");
+    expect(documentSource).toContain("hasOwnProperty.call(plans, world) ? plans[world] : plans.modern");
     expect(documentSource).toContain('background:#d9dedf');
   });
 

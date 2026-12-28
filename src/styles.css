@@ -36,6 +36,10 @@ button { color: inherit; }
 }
 
 .app-shell canvas { display: block; }
+/* Keep the preview visible across both a cold WebGL context and a room
+   switch. Only the first finished draw replaces it. */
+.app-shell:not([data-room-phase="ready"]) .library-canvas { opacity: 0; }
+.app-shell[data-room-phase="ready"] .scene-preview { visibility: hidden; }
 .app-shell[data-scene-interactive="false"] .library-canvas { pointer-events: none !important; }
 .app-shell[data-scene-interactive="false"] .scene-hotspot { visibility: hidden; opacity: 0; pointer-events: none; }
 .scene-preview { position: fixed; inset: 0; background-position: center; background-size: cover; filter: saturate(.82) brightness(var(--scene-preview-brightness, .58)); }

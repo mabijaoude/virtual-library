@@ -1,8 +1,8 @@
 import { LunarEntrance } from "./LunarEntrance";
 import { ModernDaylightIndex } from "./ModernDaylightIndex";
-import { useFrame, useLoader, useThree, type ThreeElements } from "@react-three/fiber";
+import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Html, useTexture } from "@react-three/drei";
-import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
@@ -22,7 +22,9 @@ import { ALEXANDRIA_ENTRANCE_DESIGN } from "./alexandriaEntrance";
 import { ANTIKYTHERA_DISPLAY_LAYOUT, ANTIKYTHERA_EXHIBIT } from "./antikythera";
 import { ARKSHIP_NAVIGATION_DESIGN } from "./arkshipNavigation";
 import { createArkshipNavigationTexture } from "./arkshipPassengerDisplay";
-import { resolveWorldModelLoadPlan, WORLD_MODEL_UPGRADE_DELAY_MS } from "./loading";
+import { modelTextures, prepareScene, usesComposer } from "./prepareScene";
+import { WindowGlass } from "./WindowGlass";
+import { resolveWorldModelLoadPlan, roomImage, WORLD_MODEL_UPGRADE_DELAY_MS } from "./loading";
 import type { ResolvedQuality, WorldDefinition, WorldEnvironmentProps } from "./types";
 
 const ktxLoaders = new WeakMap<THREE.WebGLRenderer, KTX2Loader>();
@@ -30,13 +32,6 @@ const resourceReferences = new Map<string, number>();
 const resourceDisposals = new Map<string, number>();
 const modelCache = new Map<string, { scene: THREE.Object3D; lastUsed: number }>();
 const RenderQuality = createContext<ResolvedQuality>("lite");
-
-// Transmission renders the entire scene again. Reserve refraction for the
-// explicit high-quality mode; ordinary alpha glass keeps compact rooms complete.
-function WorldGlassMaterial(props: ThreeElements["meshPhysicalMaterial"]) {
-  const quality = useContext(RenderQuality);
-  return <meshPhysicalMaterial {...props} transmission={quality === "cinematic" ? props.transmission : 0} />;
-}
 
 function retainResource(key: string) {
   resourceReferences.set(key, (resourceReferences.get(key) || 0) + 1);
@@ -63,7 +58,7 @@ function releaseResource(key: string) {
   resourceDisposals.set(key, timer);
 }
 
-export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady, onReady, exterior, children, surfaces }: WorldEnvironmentProps & { world: WorldDefinition; surfaces?: SurfaceMotion; exterior?: ReactNode; children?: ReactNode }) {
+export function AssetWorld({ world, reducedMotion, quality, presented, onArchitectureReady, onReady, exterior, children, surfaces }: WorldEnvironmentProps & { world: WorldDefinition; surfaces?: SurfaceMotion; exterior?: ReactNode; children?: ReactNode }) {
   const roomTime = useRoomTime(reducedMotion);
   const [modelReady, setModelReady] = useState(false);
   const [practicalsReady, setPracticalsReady] = useState(false);
@@ -94,7 +89,7 @@ export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady,
               world={world}
               quality={quality}
               surfaces={surfaces}
-              allowUpgrade={interactionReady}
+              allowUpgrade={Boolean(presented && interactionReady)}
               onInitialReady={handleModelReady}
             />
           </Suspense>
@@ -114,7 +109,7 @@ export function AssetWorld({ world, reducedMotion, quality, onArchitectureReady,
           <Suspense fallback={null}>
             {exterior === undefined ? world.assets.backplate && <WorldBackplates world={world} quality={quality} /> : exterior}
             {world.id === "renaissance" && <RenaissanceDome quality={quality} />}
-            <WorldArt world={world} />
+            <WorldArt world={world} quality={quality} />
             <AssetReadySignal onReady={() => setDecorReady(true)} />
           </Suspense>
         </group>
@@ -164,11 +159,27 @@ function disposeSourceModel(scene: THREE.Object3D) {
 function AssetReadySignal({ onReady }: { onReady?: () => void }) {
   const callback = useRef(onReady);
   callback.current = onReady;
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => callback.current?.());
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+  useEffect(() => { callback.current?.(); }, []);
   return null;
+}
+
+// Failure of a nonessential, higher resolution download leaves the original
+// room in place. An initial model error still reaches the main recovery UI.
+class DetailBoundary extends Component<{ children: ReactNode; url: string }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    // A later visit may have connectivity again. Only forget this optional model.
+    useLoader.clear(GLTFLoader, this.props.url);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady, surfaces }: {
@@ -205,7 +216,7 @@ function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady, s
     const cancelIdle = window.cancelIdleCallback || window.clearTimeout;
     let idleHandle: number | undefined;
     const delay = window.setTimeout(() => {
-      idleHandle = requestIdle(() => setRequestUpgrade(true), { timeout: 8000 });
+      idleHandle = requestIdle(() => setRequestUpgrade(true), { timeout: 1200 });
     }, WORLD_MODEL_UPGRADE_DELAY_MS);
     return () => {
       window.clearTimeout(delay);
@@ -213,47 +224,47 @@ function ProgressiveWorldModel({ world, quality, allowUpgrade, onInitialReady, s
     };
   }, [allowUpgrade, plan.upgradeUrl]);
 
-  if (!plan.upgradeUrl) {
-    return <WorldModel world={world} surfaces={surfaces} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />;
-  }
+  const complete = Boolean(plan.upgradeUrl && upgradeSettled);
+  const finishUpgrade = useCallback(() => setUpgradeSettled(true), []);
   return (
     <group>
-      {!upgradeSettled && (
-        <WorldModel world={world} surfaces={surfaces} url={plan.initialUrl} quality="lite" onReady={handleInitialReady} />
+      {!complete && (
+        <WorldModel world={world} surfaces={surfaces} url={plan.initialUrl} quality={quality} onReady={handleInitialReady} />
       )}
-      {requestUpgrade && (
-        <Suspense fallback={null}>
-          <WorldModel
-            world={world}
-            surfaces={surfaces}
-            url={plan.upgradeUrl}
-            quality={quality}
-            fadeIn
-            onSettled={() => setUpgradeSettled(true)}
-          />
-        </Suspense>
+      {requestUpgrade && plan.upgradeUrl && (
+        <DetailBoundary key={plan.upgradeUrl} url={plan.upgradeUrl}>
+          <Suspense fallback={null}>
+            <WorldModel
+              world={world}
+              surfaces={surfaces}
+              url={plan.upgradeUrl}
+              quality={quality}
+              visible={complete}
+              onSettled={finishUpgrade}
+            />
+          </Suspense>
+        </DetailBoundary>
       )}
     </group>
   );
 }
 
-function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled, surfaces }: {
+function WorldModel({ world, url, quality, visible = true, onReady, onSettled, surfaces }: {
   surfaces?: SurfaceMotion;
   world: WorldDefinition;
   url: string;
   quality: ResolvedQuality;
-  fadeIn?: boolean;
+  visible?: boolean;
   onReady?: () => void;
   onSettled?: () => void;
 }) {
   const gl = useThree((state) => state.gl);
-  const group = useRef<THREE.Group>(null);
+  const camera = useThree((state) => state.camera);
+  const target = useThree((state) => state.scene);
   const roomTime = useContext(RoomClock);
-  const progress = useRef(fadeIn ? 0 : 1);
-  const settled = useRef(false);
   const asset = useLoader(GLTFLoader, url, (loader) => {
     loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.setKTX2Loader(getKtxLoader(gl));
+    if (url === world.assets.completeModel) loader.setKTX2Loader(getKtxLoader(gl));
   });
   const { scene, movements } = useMemo(() => {
     const next = cloneSkeleton(asset.scene);
@@ -287,7 +298,7 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled, s
         let shareable = true;
         if (clone instanceof THREE.MeshStandardMaterial) {
           if (clone instanceof THREE.MeshPhysicalMaterial && quality !== "cinematic") clone.transmission = 0;
-          clone.envMapIntensity = quality === "lite" ? 0.48 : 0.72;
+          clone.envMapIntensity = quality === "cinematic" ? 0.72 : 0.48;
           tuneWorldMaterial(clone, world);
           const move = surfaces?.(clone, roomTime, object);
           // Meshopt can merge materials from independently moving parts.
@@ -315,34 +326,32 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled, s
             clone.needsUpdate = true;
           }
         }
-        if (fadeIn) {
-          clone.transparent = true;
-          clone.opacity = 0;
-          clone.depthWrite = false;
-        }
         if (shareable) materialClones.set(key, clone);
         return clone;
       });
       object.material = Array.isArray(object.material) ? clones : clones[0];
     });
     return { scene: next, movements };
-  }, [asset.scene, fadeIn, quality, world, roomTime, surfaces]);
+  }, [asset.scene, quality, world, roomTime, surfaces]);
 
+  // Keep both models at the exact authored transform. The new model is hidden
+  // from display and shadow passes until its final shaders and maps are ready.
+  const uploads = useRef<THREE.Texture[] | null>(null);
+  const [error, setError] = useState<Error>();
   useEffect(() => {
-    progress.current = fadeIn ? 0 : 1;
-    settled.current = false;
-    if (!fadeIn) return;
-    scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => {
-        material.transparent = true;
-        material.opacity = 0;
-        material.depthWrite = false;
-        material.needsUpdate = true;
-      });
+    if (visible || !onSettled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void prepareScene(gl, camera, target, scene, usesComposer(quality, world.id), signal).then(() => {
+      if (!signal.aborted) uploads.current = modelTextures(scene);
+    }).catch((reason) => {
+      if (!signal.aborted) setError(reason instanceof Error ? reason : new Error(String(reason)));
     });
-  }, [fadeIn, scene]);
+    return () => {
+      controller.abort();
+      uploads.current = null;
+    };
+  }, [gl, camera, target, scene, visible, onSettled, quality, world.id]);
 
   useEffect(() => {
     onReady?.();
@@ -365,37 +374,20 @@ function WorldModel({ world, url, quality, fadeIn = false, onReady, onSettled, s
     };
   }, [asset.scene, scene, url]);
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     for (const move of movements) move(roomTime.value);
-    if (!fadeIn || settled.current) return;
-    progress.current = Math.min(1, progress.current + delta / 0.72);
-    const opacity = THREE.MathUtils.smoothstep(progress.current, 0, 1);
-    scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => { material.opacity = opacity; });
-    });
-    if (group.current) {
-      const scale = 0.997 + opacity * 0.003;
-      group.current.scale.setScalar(scale);
-    }
-    if (progress.current >= 1) {
-      settled.current = true;
-      scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        materials.forEach((material) => {
-          material.opacity = 1;
-          material.transparent = false;
-          material.depthWrite = true;
-          material.needsUpdate = true;
-        });
-      });
+    const maps = uploads.current;
+    if (!maps) return;
+    const start = performance.now();
+    while (maps.length && performance.now() - start < 2) gl.initTexture(maps.pop()!);
+    if (!maps.length) {
+      uploads.current = null;
       onSettled?.();
     }
   });
 
-  return <group ref={group}><primitive object={scene} /></group>;
+  if (error) throw error;
+  return <group visible={visible}><primitive object={scene} /></group>;
 }
 
 function getKtxLoader(renderer: THREE.WebGLRenderer) {
@@ -431,7 +423,7 @@ const BACKPLATES: Partial<Record<WorldDefinition["id"], BackplatePanel[]>> = {
 };
 
 function WorldBackplates({ world, quality }: { world: WorldDefinition; quality: ResolvedQuality }) {
-  const url = world.assets.backplate!;
+  const url = roomImage(world.assets.backplate!, quality);
   const source = useLoader(THREE.TextureLoader, url);
   useEffect(() => {
     const key = `texture:${url}`;
@@ -704,7 +696,7 @@ function BoundaryArchitecture({ world }: { world: WorldDefinition }) {
       : world.id === "renaissance" || world.id === "alexandria" ? "marble"
         : world.id === "gothic" ? "stone"
         : "wood";
-  const maps = useTexture({
+  const urls = useMemo(() => ({
     map: materialFamily === "concrete" ? "/worlds/assets/materials/shelf-concrete-color.webp"
       : materialFamily === "metal" ? "/worlds/assets/materials/shelf-metal-color.webp"
         : materialFamily === "marble" ? "/worlds/assets/materials/marble-color.webp"
@@ -720,8 +712,9 @@ function BoundaryArchitecture({ world }: { world: WorldDefinition }) {
         : materialFamily === "marble" ? "/worlds/assets/materials/marble-roughness.webp"
         : materialFamily === "stone" ? "/worlds/assets/materials/boundary-stone-roughness.webp"
           : "/worlds/assets/materials/shelf-wood-roughness.webp" })
-  });
-  useEffect(() => {
+  }), [materialFamily, satin]);
+  const maps = useTexture(urls);
+  useLayoutEffect(() => {
     Object.entries(maps).forEach(([key, texture]) => {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = key === "map" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -1014,10 +1007,10 @@ function addWindowFrameParts(parts: BoundaryPart[], panel: BackplatePanel, color
   }
 }
 
-function WorldArt({ world }: { world: WorldDefinition }) {
+function WorldArt({ world, quality }: { world: WorldDefinition; quality: ResolvedQuality }) {
   const artUrl = world.assets.art;
   if (!artUrl) return null;
-  return <ArtTexture world={world} url={artUrl} />;
+  return <ArtTexture world={world} url={roomImage(artUrl, quality)} />;
 }
 
 function ArtTexture({ world, url }: { world: WorldDefinition; url: string }) {
@@ -1328,15 +1321,16 @@ function AntikytheraExhibit({ reducedMotion }: { reducedMotion: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLElement>(null);
-  const maps = useTexture({
+  const urls = useMemo(() => ({
     woodMap: "/worlds/assets/materials/shelf-wood-color.webp",
     woodNormal: "/worlds/assets/materials/shelf-wood-normal.webp",
     woodRoughness: "/worlds/assets/materials/shelf-wood-roughness.webp",
     metalNormal: "/worlds/assets/materials/hardware-metal-normal.webp",
     metalRoughness: "/worlds/assets/materials/hardware-metal-roughness.webp"
-  });
+  }), []);
+  const maps = useTexture(urls);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     Object.entries(maps).forEach(([name, texture]) => {
       texture.colorSpace = name === "woodMap" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       texture.anisotropy = 8;
@@ -1530,15 +1524,11 @@ function AntikytheraCase({ maps, reducedMotion }: { maps: AntikytheraMaterialMap
 
       <mesh renderOrder={3}>
         <boxGeometry args={[1.52, 2.34, 0.98]} />
-        <WorldGlassMaterial
+        <WindowGlass
           color="#dce7dc"
-          transparent
           opacity={0.075}
-          transmission={0.72}
-          thickness={0.025}
           roughness={0.12}
           metalness={0}
-          depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -2184,11 +2174,12 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
     return geometry;
   }, []);
   useEffect(() => () => soffit.dispose(), [soffit]);
-  const maps = useTexture({
+  const urls = useMemo(() => ({
     map: "/worlds/assets/materials/dome-plaster-color.webp",
     normalMap: "/worlds/assets/materials/dome-plaster-normal.webp",
     roughnessMap: "/worlds/assets/materials/dome-plaster-roughness.webp"
-  });
+  }), []);
+  const maps = useTexture(urls);
   const { radius, springY, openingAngle, verticalScale, drum } = RENAISSANCE_DOME;
   const [domeWidthSegments, domeHeightSegments] = RENAISSANCE_DOME.segments[quality === "lite" ? "lite" : "cinematic"];
   const oculusRadius = Math.sin(openingAngle) * radius;
@@ -2203,7 +2194,7 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
     }));
   }), [openingAngle, radius, springY, verticalScale]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     Object.entries(maps).forEach(([key, texture]) => {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(4, 2);
@@ -2275,7 +2266,7 @@ function RenaissanceDome({ quality }: { quality: ResolvedQuality }) {
       </mesh>
       <mesh position={[0, oculusY + 0.015, 0]} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[oculusRadius - 0.12, quality === "lite" ? 36 : 64]} />
-        <WorldGlassMaterial color="#b9d9e7" roughness={0.12} transmission={0.62} transparent opacity={0.48} side={THREE.DoubleSide} depthWrite={false} />
+        <WindowGlass color="#b9d9e7" roughness={0.12} opacity={0.32} side={THREE.DoubleSide} />
       </mesh>
       <pointLight position={[0, oculusY - 0.65, 0]} color="#fff0c5" intensity={0.9} distance={14} decay={2} />
     </group>

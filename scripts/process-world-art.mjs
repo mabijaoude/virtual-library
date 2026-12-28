@@ -9,7 +9,7 @@ const outputRoot = path.join(root, "public", "worlds", "assets");
 const backplateRoot = path.join(outputRoot, "backplates");
 const artRoot = path.join(outputRoot, "art");
 
-const definitions = [
+const originals = [
   ["heritage-backplate.png", "backplates/heritage.webp", 3840, 2160],
   ["gothic-backplate.png", "backplates/gothic.webp", 3840, 2160],
   ["modern-backplate.png", "backplates/modern.webp", 3840, 2160],
@@ -25,6 +25,16 @@ const definitions = [
   ["alexandria-art.png", "art/alexandria.webp", 2560, 1280]
 ];
 
+// Lite renders at one device pixel per CSS pixel. Resize from the lossless
+// artwork, retaining the full field of view of every active panorama and mural.
+const lite = originals.flatMap(([source, file, width, height]) => {
+  const backdrop = file.startsWith("backplates/");
+  if (backdrop ? file === "backplates/deco.webp" : !/\/(heritage|gothic|alexandria)\.webp$/.test(file)) return [];
+  const longSide = backdrop ? 2304 : 1280;
+  return [[source, file.replace(".webp", "-lite.webp"), longSide, Math.round(height * longSide / width)]];
+});
+const definitions = [...originals, ...lite];
+
 await mkdir(backplateRoot, { recursive: true });
 await mkdir(artRoot, { recursive: true });
 
@@ -34,7 +44,7 @@ for (const [sourceName, relativeOutput, width, height] of definitions) {
   const output = path.join(outputRoot, relativeOutput);
   await sharp(source)
     .resize(width, height, { fit: "cover", position: "centre", kernel: sharp.kernel.lanczos3 })
-    .webp({ quality: relativeOutput.startsWith("backplates/") ? 84 : 88, smartSubsample: true, effort: 6 })
+    .webp({ quality: relativeOutput.endsWith("-lite.webp") ? 82 : relativeOutput.startsWith("backplates/") ? 84 : 88, smartSubsample: true, effort: 6 })
     .toFile(output);
   const bytes = (await stat(output)).size;
   const sha256 = createHash("sha256").update(await readFile(output)).digest("hex");

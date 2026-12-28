@@ -5,8 +5,12 @@ export type WorldModelLoadPlan = {
   upgradeUrl?: string;
 };
 
-// Complete-model decoding remains outside the initial fully rendered room path.
-export const WORLD_MODEL_UPGRADE_DELAY_MS = 10_000;
+// Starts only after the first fully rendered frame has been presented.
+export const WORLD_MODEL_UPGRADE_DELAY_MS = 900;
+
+export function roomImage(url: string, quality: ResolvedQuality): string {
+  return quality === "lite" ? url.replace(/\.webp(?=\?|$)/, "-lite.webp") : url;
+}
 
 export function resolveWorldModelLoadPlan(
   world: WorldDefinition,

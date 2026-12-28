@@ -32,6 +32,13 @@ vi.mock("react", async (original) => ({
     if (changed(hooks.slots[index]?.dependencies, dependencies)) hooks.slots[index] = { value: callback, dependencies };
     return hooks.slots[index].value;
   },
+  useLayoutEffect: (effect: Effect, dependencies?: unknown[]) => {
+    const index = hooks.cursor++;
+    if (changed(hooks.slots[index]?.dependencies, dependencies)) {
+      hooks.slots[index]?.cleanup?.();
+      hooks.slots[index] = { dependencies, cleanup: effect() || undefined };
+    }
+  },
   useEffect: (effect: Effect, dependencies?: unknown[]) => {
     const index = hooks.cursor++;
     if (changed(hooks.slots[index]?.dependencies, dependencies)) {
@@ -107,6 +114,15 @@ beforeEach(() => {
 afterEach(() => { unmount(); vi.unstubAllGlobals(); });
 
 describe("explicit scene commands while a dialog blocks movement", () => {
+  it("seeds a reused camera before the first frame can persist a different room's pose", () => {
+    camera.position.set(...getWorld("lunar").spawn.position);
+    const foundry = getWorld("foundry");
+    NavigationController({ ...props, world: foundry });
+    frames();
+    expect(camera.position.toArray()).toEqual(foundry.spawn.position);
+    expect(canvas.dataset.cameraPosition.split(",").map(Number)).toEqual(foundry.spawn.position);
+  });
+
   it.each(WORLDS.map(room => room.id))("visits the %s viewpoint and returns from it on desktop and touch", id => {
     const room = getWorld(id);
     const view = room.viewpoint;

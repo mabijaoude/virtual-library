@@ -1,7 +1,9 @@
-import { Canvas, type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, type ThreeEvent, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, RoundedBox, useTexture } from "@react-three/drei";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { bookAtlasLayout } from "../bookAtlas";
 import { recordRoomStage } from "../performance";
@@ -12,14 +14,39 @@ import { focusPoseForBook, resolveBookTransform } from "../worlds/layout";
 import { resolveWalkStep, shelfCollider } from "../worlds/shelfCollision";
 import { useRoomTime } from "../worlds/roomTime";
 import { guidedWalk } from "../worlds/guidedWalk";
-import { ScrollBays, ShelfBays } from "../worlds/shared";
-import type { QualityPreference, ResolvedQuality, RoomView, SceneLoadProgress, WorldDefinition, WorldId } from "../worlds/types";
+import { preloadShelves, ScrollBays, ShelfBays } from "../worlds/shared";
+import type { QualityPreference, ResolvedQuality, RoomView, SceneLoadProgress, WorldDefinition, WorldId, WorldModule } from "../worlds/types";
+import { roomImage } from "../worlds/loading";
+import { prepareScene, usesComposer } from "../worlds/prepareScene";
 import { ScrollCollection } from "./ScrollCollection";
 
 const loadPostEffects = () => import("./PostEffects");
-const PostEffects = lazy(loadPostEffects);
+type PostEffectsModule = Awaited<ReturnType<typeof loadPostEffects>>;
+
+const leatherTextures = {
+  normalMap: "/worlds/assets/materials/book-leather-normal.webp",
+  roughnessMap: "/worlds/assets/materials/book-leather-roughness.webp"
+};
+
+// Start decoding the selected WebP model while WebGL creates its context.
+// The larger Basis model still requires a live renderer and is never preloaded.
+export function preloadScene(world: WorldDefinition, quality: QualityPreference) {
+  useLoader.preload(GLTFLoader, world.assets.fallbackModel, loader => loader.setMeshoptDecoder(MeshoptDecoder));
+  preloadShelves(world);
+  if (world.displayArtifact !== "scroll") useTexture.preload(Object.values(leatherTextures));
+  const tier = quality === "auto" ? initialAutoQuality() : quality;
+  if (world.assets.backplate) useTexture.preload(roomImage(world.assets.backplate, tier));
+  if (world.assets.art) useTexture.preload(roomImage(world.assets.art, tier));
+  if (quality === "cinematic" && usesComposer(quality, world.id)) void loadPostEffects().catch(() => undefined);
+}
+
+// Only called after the top-level scene boundary unmounts the failed Canvas.
+// Suspense caches rejected promises, including multi-map requests. A retry
+// needs a fresh cache, while the reader and its imported books stay mounted.
+export { clear as clearFailedScene } from "suspend-react";
 
 type SceneProps = {
+  environment?: WorldModule["default"];
   manifest: LibraryManifest;
   world: WorldDefinition;
   selectedBookId?: string;
@@ -47,7 +74,8 @@ let rendererSequence = 0;
 
 export default function LibraryScene(props: SceneProps) {
   const [rendererRevision, setRendererRevision] = useState(0);
-  const [quality, setQuality] = useState<ResolvedQuality>(initialAutoQuality);
+  const [quality, setQuality] = useState<ResolvedQuality>(() =>
+    props.qualityPreference === "auto" ? initialAutoQuality() : props.qualityPreference);
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -77,7 +105,7 @@ export default function LibraryScene(props: SceneProps) {
     >
       <RoomLens inspecting={Boolean(props.selectedBookId) && !props.paused} scroll={props.world.displayArtifact === "scroll"} />
       <RenderLifecycleRecovery onRecreate={recreateRenderer} />
-      <LibraryRoom key={props.world.id} {...props} onQualityChange={setQuality} />
+      {props.environment && <LibraryRoom key={props.world.id} {...props} environment={props.environment} onQualityChange={setQuality} />}
     </Canvas>
   );
 }
@@ -115,7 +143,7 @@ function RoomLens({ inspecting, scroll }: { inspecting: boolean; scroll: boolean
   return null;
 }
 
-function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, qualityPreference, exposureScale = 1, paused = false, motionPaused = false, interactionEnabled = true, highlights, onSelectBook, onHoverBook, onModeChange, onFocusComplete, onCanvasReady, onArchitectureReady, onProgress, onReady, onQualityChange }: SceneProps & { onQualityChange: (quality: ResolvedQuality) => void }) {
+function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedBookId, focusBookId, sceneMode, qualityPreference, exposureScale = 1, paused = false, motionPaused = false, interactionEnabled = true, highlights, onSelectBook, onHoverBook, onModeChange, onFocusComplete, onCanvasReady, onArchitectureReady, onProgress, onReady, onQualityChange }: SceneProps & { environment: WorldModule["default"]; onQualityChange: (quality: ResolvedQuality) => void }) {
   const focusedBook = manifest.books.find((book) => book.id === focusBookId);
   const motionPreference = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
   const [systemReducedMotion, setSystemReducedMotion] = useState(motionPreference.matches);
@@ -127,18 +155,15 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
   const reducedMotion = motionPaused || systemReducedMotion;
   const [adaptiveQuality, setAdaptiveQuality] = useState<ResolvedQuality>(() => initialAutoQuality());
   const quality = qualityPreference === "auto" ? adaptiveQuality : qualityPreference;
-  // The space rooms produced saturated frames with the effect chain in walkthroughs.
-  // Follow Alexandria's direct-rendering policy, retaining detailed models and lighting.
-  const postProcessing = quality === "cinematic" && !["lunar", "arkship", "alexandria"].includes(world.id);
+  const postProcessing = usesComposer(quality, world.id);
   const lowPower = quality === "lite";
   const lighting = world.lighting;
-  const WorldEnvironment = useMemo(() => lazy(world.load), [world.id]);
   const [canvasReady, setCanvasReady] = useState(false);
   const [architectureReady, setArchitectureReady] = useState(false);
-  const worldAssetsRequested = true;
-  const enhancementsRequested = true;
   const [labelsReady, setLabelsReady] = useState(false);
-  const [effectsReady, setEffectsReady] = useState(false);
+  const [effects, setEffects] = useState<PostEffectsModule | null>();
+  const PostEffects = effects?.default;
+  const effectsReady = !postProcessing || effects !== undefined;
   const [environmentReady, setEnvironmentReady] = useState(false);
   const [worldDetailsReady, setWorldDetailsReady] = useState(false);
   const [shelvesReady, setShelvesReady] = useState(false);
@@ -171,19 +196,18 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
   }, [interactionEnabled, onHoverBook]);
 
   useEffect(() => {
-    if (!enhancementsRequested) setEffectsReady(false);
-    else if (!postProcessing) setEffectsReady(true);
-    else {
-      setEffectsReady(false);
-      let cancelled = false;
-      void loadPostEffects().then(() => {
-        if (!cancelled) setEffectsReady(true);
-      });
-      return () => { cancelled = true; };
-    }
-  }, [enhancementsRequested, postProcessing]);
+    if (!postProcessing || effects !== undefined) return;
+    let cancelled = false;
+    void loadPostEffects().then(module => {
+      if (!cancelled) setEffects(module);
+    }).catch(() => {
+      // A missing optional effects bundle must not make the library unusable.
+      if (!cancelled) setEffects(null);
+    });
+    return () => { cancelled = true; };
+  }, [postProcessing, effects]);
 
-  const fullyReady = architectureReady && labelsReady && effectsReady && environmentReady && worldDetailsReady && shelvesReady && bookMaterialsReady;
+  const fullyReady = canvasReady && architectureReady && labelsReady && effectsReady && environmentReady && worldDetailsReady && shelvesReady && bookMaterialsReady;
   useEffect(() => {
     const tasks = [canvasReady, architectureReady, labelsReady, effectsReady, environmentReady, worldDetailsReady, shelvesReady, bookMaterialsReady];
     const completed = tasks.filter(Boolean).length;
@@ -199,12 +223,15 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
           : !effectsReady || !environmentReady || !worldDetailsReady
             ? "lighting"
             : "ready";
-    progressCallback.current?.({ stage, completed, total: tasks.length, ratio: completed / tasks.length });
+    // The last step is the first fully rendered frame. Do not show 100%
+    // while shader compilation or GPU uploads are still in progress.
+    const total = tasks.length + 1;
+    progressCallback.current?.({ stage, completed, total, ratio: completed / total });
   }, [architectureReady, bookMaterialsReady, canvasReady, effectsReady, environmentReady, labelsReady, shelvesReady, worldDetailsReady]);
   useEffect(() => {
     document.documentElement.dataset.roomReadiness = [
       `architecture:${architectureReady}`,
-      `enhancements:${enhancementsRequested}`,
+      "enhancements:true",
       `labels:${labelsReady}`,
       `effects:${effectsReady}`,
       `environment:${environmentReady}`,
@@ -212,7 +239,7 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
       `shelves:${shelvesReady}`,
       `bookMaterials:${bookMaterialsReady}`
     ].join(",");
-  }, [architectureReady, bookMaterialsReady, effectsReady, enhancementsRequested, environmentReady, labelsReady, shelvesReady, worldDetailsReady]);
+  }, [architectureReady, bookMaterialsReady, effectsReady, environmentReady, labelsReady, shelvesReady, worldDetailsReady]);
   const reportReady = () => {
     if (readyReported.current) return;
     readyReported.current = true;
@@ -222,7 +249,7 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
   return (
     <>
       <WorldAtmosphere world={world} exposureScale={exposureScale} />
-      <FirstUsableFrame onReady={() => {
+      <MountedReadySignal onReady={() => {
         setCanvasReady(true);
         onCanvasReady?.();
       }} />
@@ -244,25 +271,20 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
         shadow-radius={2}
       />
       <pointLight position={[0, 4.9, 1]} intensity={world.scene.practicalIntensity * lighting.practical} distance={15} color={world.scene.practical} castShadow={false} />
-      {enhancementsRequested && (
-        <Suspense fallback={null}>
-          {quality === "cinematic" && world.id !== "gothic" && (
-            <Environment files={world.assets.environment} background={false} environmentIntensity={lighting.environment} />
-          )}
-          <MountedReadySignal onReady={() => setEnvironmentReady(true)} />
-        </Suspense>
-      )}
-
-      {worldAssetsRequested && (
-        <Suspense fallback={null}>
-          <WorldEnvironment reducedMotion={reducedMotion} quality={quality} onArchitectureReady={handleArchitectureReady} onReady={() => setWorldDetailsReady(true)} />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        {quality === "cinematic" && world.id !== "gothic" && (
+          <Environment files={world.assets.environment} background={false} environmentIntensity={lighting.environment} />
+        )}
+        <MountedReadySignal onReady={() => setEnvironmentReady(true)} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <WorldEnvironment presented={presented} reducedMotion={reducedMotion} quality={quality} onArchitectureReady={handleArchitectureReady} onReady={() => setWorldDetailsReady(true)} />
+      </Suspense>
       {world.displayArtifact === "scroll" ? (
         <>
-          <Suspense fallback={<ScrollBays shelves={manifest.shelves} world={world} quality={quality} />}>
-            <ScrollBays shelves={manifest.shelves} world={world} quality={quality} materialsEnabled={canvasReady} />
-            {canvasReady && <MountedReadySignal onReady={() => setShelvesReady(true)} />}
+          <Suspense fallback={null}>
+            <ScrollBays shelves={manifest.shelves} world={world} quality={quality} materialsEnabled />
+            <MountedReadySignal onReady={() => setShelvesReady(true)} />
           </Suspense>
           <Suspense fallback={null}>
             <ScrollCollection
@@ -282,9 +304,9 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
         </>
       ) : (
         <>
-          <Suspense fallback={<ShelfBays shelves={manifest.shelves} world={world} quality={quality} />}>
-            <ShelfBays shelves={manifest.shelves} world={world} quality={quality} materialsEnabled={canvasReady} />
-            {canvasReady && <MountedReadySignal onReady={() => setShelvesReady(true)} />}
+          <Suspense fallback={null}>
+            <ShelfBays shelves={manifest.shelves} world={world} quality={quality} materialsEnabled />
+            <MountedReadySignal onReady={() => setShelvesReady(true)} />
           </Suspense>
           <BookCollection
             books={manifest.books}
@@ -294,14 +316,12 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
             highlights={highlights}
             onSelectBook={onSelectBook}
             onHoverBook={onHoverBook}
-            labelsEnabled={canvasReady}
+            labelsEnabled
             onLabelsReady={() => setLabelsReady(true)}
           />
-          {canvasReady && (
-            <Suspense fallback={null}>
-              <BookMaterialAssetsReady onReady={() => setBookMaterialsReady(true)} />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            <BookMaterialAssetsReady onReady={() => setBookMaterialsReady(true)} />
+          </Suspense>
         </>
       )}
       <NavigationController
@@ -317,12 +337,8 @@ function LibraryRoom({ manifest, world, selectedBookId, focusBookId, sceneMode, 
         interactionEnabled={interactionEnabled}
       />
       <DustField world={world} reducedMotion={reducedMotion || lowPower} quality={quality} />
-      {enhancementsRequested && postProcessing && (
-        <Suspense fallback={null}>
-          <PostEffects quality={quality} world={world} enabled={presentationPrepared} />
-        </Suspense>
-      )}
-      <ScenePresentation ready={fullyReady} composed={postProcessing} composedReady={presentationPrepared} onPrepared={() => setPresentationPrepared(true)} onReady={reportReady} />
+      {postProcessing && PostEffects && <PostEffects quality={quality} world={world} enabled={presentationPrepared} />}
+      <ScenePresentation ready={fullyReady} composed={postProcessing && Boolean(PostEffects)} composedReady={presentationPrepared} onPrepared={() => setPresentationPrepared(true)} onReady={reportReady} />
     </>
   );
 }
@@ -339,23 +355,18 @@ function ScenePresentation({ ready, composed, composedReady, onPrepared, onReady
   preparedCallback.current = onPrepared;
   useEffect(() => {
     if (!ready) return;
-    let cancelled = false;
-    // StrictMode/HMR can dispose a material while compileAsync is polling its
-    // shader program. Development uses synchronous preparation; production
-    // keeps parallel compilation so the loading interface stays responsive.
-    const prepare = import.meta.env.DEV
-      ? Promise.resolve(gl.compile(scene, camera))
-      : gl.compileAsync(scene, camera);
-    void prepare.then(() => {
-      if (cancelled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void prepareScene(gl, camera, scene, scene, composed, signal).then(() => {
+      if (signal.aborted || gl.getContext().isContextLost()) return;
       recordRoomStage("shaders");
       prepared.current = true;
       preparedCallback.current();
       invalidate();
     }).catch((reason) => {
-      if (!cancelled) setError(reason instanceof Error ? reason : new Error(String(reason)));
+      if (!signal.aborted) setError(reason instanceof Error ? reason : new Error(String(reason)));
     });
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [ready, composed, gl, scene, camera, invalidate]);
   useFrame(() => {
     if (!prepared.current || (composed && !composedReady)) return;
@@ -366,38 +377,17 @@ function ScenePresentation({ ready, composed, composedReady, onPrepared, onReady
   return null;
 }
 
-function FirstUsableFrame({ onReady }: { onReady: () => void }) {
-  const frames = useRef(0);
-  const reported = useRef(false);
-  useFrame(() => {
-    if (reported.current || ++frames.current < 2) return;
-    reported.current = true;
-    onReady();
-  });
-  return null;
-}
-
+// A sibling inside the same Suspense boundary mounts only after all its
+// children have resolved. No temporary shelf geometry or extra RAF delay.
 function MountedReadySignal({ onReady }: { onReady: () => void }) {
   const callback = useRef(onReady);
   callback.current = onReady;
-  useEffect(() => {
-    let secondFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => callback.current());
-    });
-    return () => {
-      window.cancelAnimationFrame(firstFrame);
-      if (secondFrame) window.cancelAnimationFrame(secondFrame);
-    };
-  }, []);
+  useEffect(() => { callback.current(); }, []);
   return null;
 }
 
 function BookMaterialAssetsReady({ onReady }: { onReady: () => void }) {
-  useTexture([
-    "/worlds/assets/materials/book-leather-normal.webp",
-    "/worlds/assets/materials/book-leather-roughness.webp"
-  ]);
+  useTexture(leatherTextures);
   return <MountedReadySignal onReady={onReady} />;
 }
 
@@ -792,11 +782,8 @@ function BookLeatherMaterial({ enabled, color }: { enabled: boolean; color?: str
 }
 
 function TexturedBookLeatherMaterial({ color }: { color?: string }) {
-  const maps = useTexture({
-    normalMap: "/worlds/assets/materials/book-leather-normal.webp",
-    roughnessMap: "/worlds/assets/materials/book-leather-roughness.webp"
-  });
-  useEffect(() => {
+  const maps = useTexture(leatherTextures);
+  useLayoutEffect(() => {
     for (const texture of Object.values(maps)) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = THREE.NoColorSpace;
@@ -876,6 +863,7 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
   const targetYaw = useRef(viewYaw(world.spawn));
   const targetPitch = useRef(world.spawn.pitch);
   const velocity = useRef({ x: 0, z: 0 });
+  const forward = useMemo(() => new THREE.Vector3(), []);
   const verticalMotion = useRef<VerticalMotionState>({ height: world.motion.floorHeight, velocity: 0, grounded: true });
   const jumpQueued = useRef(false);
   const crouchOffset = useRef(0);
@@ -902,7 +890,9 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
 
   useEffect(() => { modeRef.current = sceneMode; }, [sceneMode]);
   useEffect(() => { focusRef.current = focusBook; }, [focusBook]);
-  useEffect(() => {
+  // The renderer and its camera persist between rooms. Seed the new pose
+  // before the frame loop can store the previous room's position under this ID.
+  useLayoutEffect(() => {
     const saved = cameraMemory.get(world.id);
     camera.position.copy(saved?.position || new THREE.Vector3(...world.spawn.position));
     camera.position.y = Math.max(world.motion.floorHeight, camera.position.y);
@@ -913,8 +903,9 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
     jumpQueued.current = false;
     crouchOffset.current = 0;
     mobileInput.current = { forward: 0, strafe: 0 };
-    camera.rotation.order = "YXZ";
-  }, [camera, world.id]);
+    camera.rotation.set(pitch.current, yaw.current, 0, "YXZ");
+    publishCameraState(gl.domElement, camera, yaw.current, pitch.current);
+  }, [camera, gl.domElement, world.id]);
 
   // Explicit UI commands must survive a modal disabling movement. The HTML
   // controls and R3F scene commit independently, so closing a dialog cannot be
@@ -1130,14 +1121,13 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
     const rotationSpeed = modeRef.current === "immersive" ? 18 : 12;
     yaw.current = THREE.MathUtils.lerp(yaw.current, targetYaw.current, 1 - Math.exp(-delta * rotationSpeed));
     pitch.current = THREE.MathUtils.lerp(pitch.current, targetPitch.current, 1 - Math.exp(-delta * rotationSpeed));
-    camera.quaternion.setFromEuler(new THREE.Euler(pitch.current, yaw.current, 0, "YXZ"));
+    camera.rotation.set(pitch.current, yaw.current, 0, "YXZ");
     const keyboardForward = (keys.current.has("w") || keys.current.has("arrowup") ? 1 : 0) - (keys.current.has("s") || keys.current.has("arrowdown") ? 1 : 0);
     const keyboardStrafe = (keys.current.has("d") || keys.current.has("arrowright") ? 1 : 0) - (keys.current.has("a") || keys.current.has("arrowleft") ? 1 : 0);
     const forwardAmount = THREE.MathUtils.clamp(keyboardForward + mobileInput.current.forward, -1, 1);
     const sideAmount = THREE.MathUtils.clamp(keyboardStrafe + mobileInput.current.strafe, -1, 1);
     const inputStrength = Math.min(1, Math.hypot(forwardAmount, sideAmount));
     const hasMovementInput = inputStrength > 0.02;
-    const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
     forward.y = 0;
     forward.normalize();
@@ -1170,11 +1160,20 @@ export function NavigationController({ books, shelves, reducedMotion, world, foc
     jumpQueued.current = false;
     crouchOffset.current = stepCrouchOffset(crouchOffset.current, crouching && verticalMotion.current.grounded, delta);
     camera.position.y = verticalMotion.current.height - crouchOffset.current;
-    gl.domElement.dataset.grounded = String(verticalMotion.current.grounded);
-    gl.domElement.dataset.cameraStance = crouchOffset.current > 0.04 ? "crouching" : "standing";
-    gl.domElement.dataset.cameraEyeHeight = camera.position.y.toFixed(3);
-    gl.domElement.dataset.standingEyeHeight = world.motion.floorHeight.toFixed(3);
-    cameraMemory.set(world.id, { position: camera.position.clone(), yaw: yaw.current, pitch: pitch.current });
+    const data = gl.domElement.dataset;
+    const stance = crouchOffset.current > 0.04 ? "crouching" : "standing";
+    if (data.grounded !== String(verticalMotion.current.grounded)) data.grounded = String(verticalMotion.current.grounded);
+    if (data.cameraStance !== stance) data.cameraStance = stance;
+    if (data.cameraEyeHeight !== camera.position.y.toFixed(3)) data.cameraEyeHeight = camera.position.y.toFixed(3);
+    if (data.standingEyeHeight !== world.motion.floorHeight.toFixed(3)) data.standingEyeHeight = world.motion.floorHeight.toFixed(3);
+    const saved = cameraMemory.get(world.id);
+    if (saved) {
+      saved.position.copy(camera.position);
+      saved.yaw = yaw.current;
+      saved.pitch = pitch.current;
+    } else {
+      cameraMemory.set(world.id, { position: camera.position.clone(), yaw: yaw.current, pitch: pitch.current });
+    }
     publishCameraState(gl.domElement, camera, yaw.current, pitch.current);
   });
   return null;
@@ -1390,8 +1389,10 @@ function ancientLean(id: string) {
 }
 
 function publishCameraState(element: HTMLCanvasElement, camera: THREE.Camera, yaw: number, pitch: number) {
-  element.dataset.cameraPosition = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}`;
-  element.dataset.cameraLook = `${yaw.toFixed(3)},${pitch.toFixed(3)}`;
+  const position = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}`;
+  const look = `${yaw.toFixed(3)},${pitch.toFixed(3)}`;
+  if (element.dataset.cameraPosition !== position) element.dataset.cameraPosition = position;
+  if (element.dataset.cameraLook !== look) element.dataset.cameraLook = look;
   updateAmbienceListener(camera.position.x, camera.position.y, camera.position.z, yaw, pitch);
 }
 
@@ -1413,14 +1414,5 @@ function hashString(value: string) {
 }
 
 function initialAutoQuality(): ResolvedQuality {
-  const navigatorWithHints = navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-    deviceMemory?: number;
-  };
-  const connection = navigatorWithHints.connection;
-  const constrainedNetwork = connection?.saveData || connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
-  const explicitlyCapable = (navigatorWithHints.deviceMemory || 0) >= 8
-    && (navigator.hardwareConcurrency || 0) >= 8
-    && !window.matchMedia("(pointer: coarse)").matches;
-  return !constrainedNetwork && explicitlyCapable ? "balanced" : "lite";
+  return document.documentElement.dataset.autoQuality === "balanced" ? "balanced" : "lite";
 }

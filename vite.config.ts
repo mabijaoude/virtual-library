@@ -2,14 +2,14 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import assetRevisions from "./src/worlds/assetRevisions.json";
+import { bootAssets } from "./src/worlds/bootAssets";
 
 export function worldBootManifest(): Plugin {
   return {
     name: "world-boot-manifest",
     transformIndexHtml: {
       order: "pre",
-      handler: (html) => html.replace("__WORLD_ASSET_REVISIONS__", JSON.stringify(assetRevisions).replace(/</g, "\\u003c"))
+      handler: (html) => html.replace("__WORLD_ASSET_REVISIONS__", JSON.stringify(bootAssets()).replace(/</g, "\\u003c"))
     }
   };
 }

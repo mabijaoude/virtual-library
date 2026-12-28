@@ -1,5 +1,5 @@
 import { RoundedBox, useTexture } from "@react-three/drei";
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { RoomClock } from "./roomTime";
 import { surface } from "./surfaceFinish";
 import { mohair, tableContact } from "./salon";
@@ -110,7 +110,7 @@ function useFurnishingMaps(worldId: WorldDefinition["id"]): FurnishingMaps {
       .map((key) => [key, FURNISHING_TEXTURE_URLS[key]])
   ) as Partial<Record<FurnishingTextureKey, string>>, [worldId]);
   const textures = useTexture(requestedTextures) as Partial<Record<FurnishingTextureKey, THREE.Texture>>;
-  useEffect(() => {
+  useLayoutEffect(() => {
     Object.entries(textures).forEach(([name, texture]) => {
       if (!texture) return;
       texture.colorSpace = name.endsWith("Map") ? THREE.SRGBColorSpace : THREE.NoColorSpace;

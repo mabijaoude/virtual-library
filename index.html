@@ -10,50 +10,48 @@
     </style>
     <script>
       (function () {
-        var worlds = ["modern", "heritage", "gothic", "renaissance", "deco", "foundry", "lunar", "arkship", "alexandria"];
+        var plans = __WORLD_ASSET_REVISIONS__;
         var requested = new URLSearchParams(window.location.search).get("world");
-        var stored;
+        var stored, mode, quality;
         try {
           stored = localStorage.getItem("virtual-library:world");
+          mode = localStorage.getItem("virtual-library:scene-mode");
+          quality = localStorage.getItem("virtual-library:quality");
         } catch (_) {}
-        var world = worlds.indexOf(requested) >= 0 ? requested : worlds.indexOf(stored) >= 0 ? stored : "modern";
-        var revisions = __WORLD_ASSET_REVISIONS__;
-        var assetRevision = revisions.assets[world];
-        var previewRevision = revisions.previews[world];
-        var fallbackRevision = revisions.startup;
-        var roomAssets = [
-          { href: "/worlds/previews/" + world + ".webp?v=" + previewRevision, as: "image", type: "image/webp", priority: "high" },
-          { href: "/worlds/assets/models/" + world + "-lite.glb?v=" + assetRevision + "&startup=" + fallbackRevision, as: "fetch", priority: "high" }
-        ];
-        if (world !== "deco") roomAssets.push({ href: "/worlds/assets/backplates/" + world + ".webp?v=" + assetRevision, as: "image", type: "image/webp", priority: "high" });
-        if (["heritage", "gothic", "alexandria"].indexOf(world) >= 0) {
-          roomAssets.push({ href: "/worlds/assets/art/" + world + ".webp?v=" + assetRevision, as: "image", type: "image/webp", priority: "high" });
-        }
-        var materialFamilies = ["book-leather", "boundary-stone"];
-        if (["foundry", "arkship"].indexOf(world) >= 0) materialFamilies.push("shelf-metal");
-        else if (world === "lunar") materialFamilies.push("shelf-metal", "shelf-concrete");
-        else if (world === "modern") materialFamilies.push("shelf-wood", "shelf-concrete", "shelf-metal", "marble");
-        else materialFamilies.push("shelf-wood");
-        if (world === "renaissance") materialFamilies.push("dome-plaster");
-        if (world === "alexandria") materialFamilies.push("dome-plaster", "marble", "alexandria-papyrus");
-        var materialNames = [];
-        materialFamilies.forEach(function (family) {
-          if (family === "book-leather") materialNames.push("book-leather-normal.webp", "book-leather-roughness.webp");
-          else materialNames.push(family + "-color.webp", family + "-normal.webp", family + "-roughness.webp");
-        });
-        Array.from(new Set(materialNames)).forEach(function (name) {
-          roomAssets.push({ href: "/worlds/assets/materials/" + name, as: "image", type: "image/webp", priority: "low" });
-        });
-        roomAssets.forEach(function (asset) {
+        // Decide once so the browser and WebGL request the same image tier.
+        var hardware = window.navigator || {};
+        var network = hardware.connection || {};
+        var constrained = network.saveData || network.effectiveType === "2g" || network.effectiveType === "slow-2g";
+        var capable = hardware.deviceMemory >= 8 && hardware.hardwareConcurrency >= 8
+          && !window.matchMedia("(pointer: coarse)").matches;
+        var autoQuality = !constrained && capable ? "balanced" : "lite";
+        document.documentElement.dataset.autoQuality = autoQuality;
+        if (!quality || quality === "auto") quality = autoQuality;
+        var world = requested || stored;
+        var room = Object.prototype.hasOwnProperty.call(plans, world) ? plans[world] : plans.modern;
+
+        function preload(href, as, priority, cors) {
           var link = document.createElement("link");
           link.rel = "preload";
-          link.href = asset.href;
-          link.as = asset.as;
-          if (asset.type) link.type = asset.type;
-          if (asset.as === "fetch") link.crossOrigin = "anonymous";
-          link.setAttribute("fetchpriority", asset.priority);
+          link.href = href;
+          link.as = as;
+          if (as === "image") link.type = "image/webp";
+          if (cors) link.crossOrigin = "anonymous";
+          link.setAttribute("fetchpriority", priority);
           document.head.appendChild(link);
-        });
+        }
+        // CSS paints the preview. Three.js loads the remaining images with
+        // anonymous CORS, even on the same origin. Match both request modes.
+        preload(room.preview, "image", "high", false);
+        if (mode !== "preview") {
+          preload(room.model, "fetch", "high", true);
+          var views = quality === "lite" && room.lite ? room.lite : room.views;
+          views.forEach(function (src) { preload(src, "image", "auto", true); });
+          room.textures.forEach(function (name) {
+            preload("/worlds/assets/materials/" + name + ".webp", "image", "low", true);
+          });
+          if (quality === "cinematic" && room.environment) preload(room.environment, "fetch", "auto", true);
+        }
 
         function showBootError(event) {
           var root = document.getElementById("root");

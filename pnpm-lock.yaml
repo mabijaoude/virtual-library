@@ -58,6 +58,9 @@ importers:
       react-dom:
         specifier: ^19.2.3
         version: 19.2.7(react@19.2.7)
+      suspend-react:
+        specifier: 0.1.3
+        version: 0.1.3(react@19.2.7)
       three:
         specifier: ^0.182.0
         version: 0.182.0

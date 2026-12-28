@@ -123,17 +123,18 @@ function backdropIn(root: THREE.Object3D) {
 }
 
 describe.each(["lite", "cinematic"] as const)("%s Renaissance garden and gallery", (quality) => {
-  it("replaces the old nearby image with one distant exterior and reuses only existing image URLs", () => {
+  it("uses one tier-appropriate landscape for the distant view and ground", () => {
     const { garden } = mountGarden(quality);
     const backdrop = backdropIn(garden);
     const material = backdrop.material as THREE.MeshBasicMaterial;
     expect(material.fog).toBe(false);
-    expect(material.map).not.toBe(hooks.textures.get(world.assets.backplate!));
+    const url = quality === "lite" ? world.assets.backplate!.replace(".webp", "-lite.webp") : world.assets.backplate!;
+    expect(material.map).not.toBe(hooks.textures.get(url));
     expect(material.map!.repeat.toArray()).toEqual([1, 1]);
     expect(material.map!.offset.toArray()).toEqual([0, 0]);
     expect(material.map!.rotation).toBe(0);
     expect([...new Set(hooks.requests)].sort()).toEqual([
-      world.assets.backplate!, "/worlds/assets/materials/marble-color.webp", "/worlds/assets/materials/marble-normal.webp"
+      url, "/worlds/assets/materials/marble-color.webp", "/worlds/assets/materials/marble-normal.webp"
     ].sort());
     const landscapeMeshes = sceneMeshes(garden).filter((mesh) => mesh.material instanceof THREE.MeshBasicMaterial
       && mesh.material.map && !(mesh.material.map instanceof THREE.DataTexture));

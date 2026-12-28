@@ -1,5 +1,5 @@
-import { RoundedBox, Text, useTexture } from "@react-three/drei";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { RoundedBox, useTexture } from "@react-three/drei";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Shelf } from "../types";
 import { getBayAnchor, getShelfKitDimensions, getShelfTop, SCROLL_CELL_BASE_Y, SCROLL_CELL_SPACING, SHELF_BOARD_BASE_Y, SHELF_ROW_SPACING } from "./layout";
@@ -210,29 +210,37 @@ export function ShelfBays(props: ShelfBaysProps) {
   return props.materialsEnabled ? <TexturedShelfBays {...props} /> : <ShelfBayList {...props} />;
 }
 
-function TexturedShelfBays(props: ShelfBaysProps) {
-  const urls = shelfMaterialUrls(props.world);
-  const satin = usesSatinShelfFinish(props.world.id);
+function shelfTextures(world: WorldDefinition) {
+  const urls = shelfMaterialUrls(world);
+  const satin = usesSatinShelfFinish(world.id);
   const textureUrls: Record<string, string> = {
     primaryMap: urls.primary.color,
-    primaryNormalMap: urls.primary.normal,
-    hardwareMap: urls.hardware.color,
-    hardwareNormalMap: urls.hardware.normal
+    primaryNormalMap: urls.primary.normal
   };
+  if (urls.hardware.color !== urls.primary.color) {
+    textureUrls.hardwareMap = urls.hardware.color;
+    textureUrls.hardwareNormalMap = urls.hardware.normal;
+    if (!satin) textureUrls.hardwareRoughnessMap = urls.hardware.roughness;
+  }
   // Dark roughness texels multiply the material value toward a mirror finish.
   // Use a stable satin response for oak and brushed habitat cabinetry, without
   // downloading maps that those surfaces no longer sample.
   if (!satin) {
     textureUrls.primaryRoughnessMap = urls.primary.roughness;
-    textureUrls.hardwareRoughnessMap = urls.hardware.roughness;
   }
   if (urls.panel.color !== urls.primary.color) {
     textureUrls.panelMap = urls.panel.color;
     textureUrls.panelNormalMap = urls.panel.normal;
     if (!satin) textureUrls.panelRoughnessMap = urls.panel.roughness;
   }
+  return textureUrls;
+}
+
+function TexturedShelfBays(props: ShelfBaysProps) {
+  const textureUrls = useMemo(() => shelfTextures(props.world), [props.world]);
   const shelfMaps = useTexture(textureUrls) as ShelfMaps;
-  useEffect(() => {
+  // Configure the sampler before drei uploads it in its passive effect.
+  useLayoutEffect(() => {
     for (const [key, texture] of Object.entries(shelfMaps)) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = key.endsWith("Map") && !key.includes("Normal") && !key.includes("Roughness") ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -276,8 +284,8 @@ type ShelfMaps = {
   panelMap?: THREE.Texture;
   panelNormalMap?: THREE.Texture;
   panelRoughnessMap?: THREE.Texture;
-  hardwareMap: THREE.Texture;
-  hardwareNormalMap: THREE.Texture;
+  hardwareMap?: THREE.Texture;
+  hardwareNormalMap?: THREE.Texture;
   hardwareRoughnessMap?: THREE.Texture;
 };
 
@@ -317,7 +325,7 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed
   const panelMaps = shelfMaps?.panelMap
     ? { map: shelfMaps.panelMap, normalMap: shelfMaps.panelNormalMap, roughnessMap: shelfMaps.panelRoughnessMap }
     : primaryMaps;
-  const hardwareMaps = shelfMaps ? { map: shelfMaps.hardwareMap, normalMap: shelfMaps.hardwareNormalMap, roughnessMap: shelfMaps.hardwareRoughnessMap } : {};
+  const hardwareMaps = shelfMaps?.hardwareMap ? { map: shelfMaps.hardwareMap, normalMap: shelfMaps.hardwareNormalMap, roughnessMap: shelfMaps.hardwareRoughnessMap } : primaryMaps;
   const keepBackPanel = usesOccupiedShelfBackPanel(world.id);
   const persistentBackPanel = usesPersistentShelfBackPanel(world.id);
   const shelfBackColor = world.scene.shelfBack || world.scene.shelf;
@@ -368,6 +376,58 @@ const ShelfBay = memo(function ShelfBay({ shelf, width, world, shading, detailed
   );
 });
 
+// Paint each plaque synchronously from its own label. This keeps the
+// inscription in the first frame, including scripts from local font fallbacks.
+// The plate beneath still catches the room lights through the clear areas.
+function PlaqueLettering({ label, width, height, size, color, offset = 0, secondary, z, serif }: {
+  label: string;
+  width: number;
+  height: number;
+  size: number;
+  color: string;
+  offset?: number;
+  secondary?: string;
+  z: number;
+  serif: boolean;
+}) {
+  const ink = useMemo(() => {
+    if (typeof document === "undefined") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    const scale = canvas.width / width;
+    canvas.height = Math.ceil(height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillStyle = color;
+    const lines = label.split("\n");
+    const family = serif ? 'Georgia, "Times New Roman", serif' : 'system-ui, sans-serif';
+    ctx.font = `600 ${size * scale}px ${family}`;
+    lines.forEach((line, index) => {
+      const lineY = offset - (index - (lines.length - 1) / 2) * size * .98;
+      ctx.fillText(line, canvas.width / 2, canvas.height / 2 - lineY * scale, (width - .22) * scale);
+    });
+    if (secondary) {
+      ctx.fillStyle = "#cdbd91";
+      ctx.font = `500 ${.086 * scale}px ${family}`;
+      ctx.fillText(secondary, canvas.width / 2, canvas.height - .105 * scale, (width - .24) * scale);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }, [label, secondary, width, height, size, color, offset, serif]);
+  useEffect(() => () => ink?.dispose(), [ink]);
+  if (!ink) return null;
+  return (
+    <mesh position={[0, 0, z]} renderOrder={5} raycast={() => null}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={ink} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
 function ShelfPlaque({ label, width, top, shelfDepth, world }: {
   label: string;
   width: number;
@@ -406,21 +466,10 @@ function ShelfPlaque({ label, width, top, shelfDepth, world }: {
         <boxGeometry args={[plateWidth - 0.12, 0.025, 0.025]} />
         <meshStandardMaterial color={world.scene.accent} emissive={world.scene.accent} emissiveIntensity={0.45} toneMapped={false} />
       </mesh>
-      <Text
-        position={[0, 0, 0.035]}
-        fontSize={fontSize}
-        maxWidth={plateWidth - 0.22}
-        whiteSpace="nowrap"
-        overflowWrap="normal"
-        anchorX="center"
-        anchorY="middle"
-        color={palette.text}
-        outlineColor={palette.plate}
-        outlineWidth={0.004}
-        renderOrder={5}
-      >
-        {label}
-      </Text>
+      <PlaqueLettering
+        label={label} size={fontSize} color={palette.text} width={plateWidth} height={plaqueHeight} z={0.035}
+        serif={["heritage", "gothic", "renaissance", "deco"].includes(world.id)}
+      />
     </group>
   );
 }
@@ -431,16 +480,23 @@ export function ScrollBays(props: ScrollBaysProps) {
   return props.materialsEnabled ? <TexturedScrollBays {...props} /> : <ScrollBayList {...props} />;
 }
 
+const cedarTextures = {
+  cedarMap: SCROLL_BAY_DESIGN.woodTextures.map,
+  cedarNormalMap: SCROLL_BAY_DESIGN.woodTextures.normalMap,
+  cedarRoughnessMap: SCROLL_BAY_DESIGN.woodTextures.roughnessMap,
+  liningMap: SCROLL_BAY_DESIGN.liningTextures.map,
+  liningNormalMap: SCROLL_BAY_DESIGN.liningTextures.normalMap,
+  liningRoughnessMap: SCROLL_BAY_DESIGN.liningTextures.roughnessMap
+};
+
+export function preloadShelves(world: WorldDefinition) {
+  const urls = world.displayArtifact === "scroll" ? cedarTextures : shelfTextures(world);
+  useTexture.preload(Object.values(urls));
+}
+
 function TexturedScrollBays(props: ScrollBaysProps) {
-  const cedarMaps = useTexture({
-    cedarMap: SCROLL_BAY_DESIGN.woodTextures.map,
-    cedarNormalMap: SCROLL_BAY_DESIGN.woodTextures.normalMap,
-    cedarRoughnessMap: SCROLL_BAY_DESIGN.woodTextures.roughnessMap,
-    liningMap: SCROLL_BAY_DESIGN.liningTextures.map,
-    liningNormalMap: SCROLL_BAY_DESIGN.liningTextures.normalMap,
-    liningRoughnessMap: SCROLL_BAY_DESIGN.liningTextures.roughnessMap
-  });
-  useEffect(() => {
+  const cedarMaps = useTexture(cedarTextures);
+  useLayoutEffect(() => {
     for (const [key, texture] of Object.entries(cedarMaps)) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = key === "cedarMap" || key === "liningMap" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -598,36 +654,10 @@ function ScrollShelfPlaque({ primary, secondary, width, top }: {
         <boxGeometry args={[plateWidth - 0.16, 0.035, 0.025]} />
         <meshStandardMaterial color="#c59a55" metalness={0.72} roughness={0.28} />
       </mesh>
-      <Text
-        position={[0, primaryY, 0.055]}
-        fontSize={primarySize}
-        maxWidth={plateWidth - 0.2}
-        textAlign="center"
-        lineHeight={0.92}
-        anchorX="center"
-        anchorY="middle"
-        color="#f5e6bb"
-        outlineWidth={0.004}
-        outlineColor="#24120b"
-        renderOrder={7}
-      >
-        {balanced}
-      </Text>
-      {secondary && (
-        <Text
-          position={[0, -plateHeight / 2 + 0.105, 0.056]}
-          fontSize={0.086}
-          maxWidth={plateWidth - 0.24}
-          whiteSpace="nowrap"
-          overflowWrap="normal"
-          anchorX="center"
-          anchorY="middle"
-          color="#cdbd91"
-          renderOrder={7}
-        >
-          {secondary}
-        </Text>
-      )}
+      <PlaqueLettering
+        label={balanced} secondary={secondary} size={primarySize} color="#f5e6bb" offset={primaryY}
+        width={plateWidth} height={plateHeight} z={0.055} serif
+      />
     </group>
   );
 }

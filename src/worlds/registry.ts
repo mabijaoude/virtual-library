@@ -33,7 +33,7 @@ function worldAssets(id: WorldId, hasArt = true): WorldAssetBundle {
     completeModel: worldAsset(id, `/worlds/assets/models/${id}-cinematic.glb`),
     fallbackModel: `${worldAsset(id, `/worlds/assets/models/${id}-lite.glb`)}&startup=${assetRevisions.startup}`,
     environment: worldAsset(id, `/worlds/assets/environments/${id}.hdr`),
-    backplate: id === "deco" ? undefined : worldAsset(id, `/worlds/assets/backplates/${id}.webp`),
+    backplate: id === "deco" || id === "arkship" || id === "lunar" ? undefined : worldAsset(id, `/worlds/assets/backplates/${id}.webp`),
     art: hasArt ? worldAsset(id, `/worlds/assets/art/${id}.webp`) : undefined,
     lightmaps: [] as string[],
     audioZones: [`${id}-ambient`],

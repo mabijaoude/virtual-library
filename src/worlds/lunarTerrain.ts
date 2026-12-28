@@ -13,14 +13,15 @@ const craters = [
   [-29, -32, 4.2, 0.65], [0, -57, 3.2, 0.5], [35, -49, 4.8, 0.7]
 ] as const;
 
-function noise(x: number, z: number) {
+function lattice(a: number, b: number) {
+  const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return (n - Math.floor(n)) * 2 - 1;
+}
+
+function noise(x: number, z: number, hash = lattice) {
   const ix = Math.floor(x), iz = Math.floor(z);
   const sx = x - ix, sz = z - iz;
   const u = sx * sx * (3 - 2 * sx), v = sz * sz * (3 - 2 * sz);
-  const hash = (a: number, b: number) => {
-    const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-    return (n - Math.floor(n)) * 2 - 1;
-  };
   return THREE.MathUtils.lerp(
     THREE.MathUtils.lerp(hash(ix, iz), hash(ix + 1, iz), u),
     THREE.MathUtils.lerp(hash(ix, iz + 1), hash(ix + 1, iz + 1), u), v);
@@ -33,9 +34,12 @@ export function lunarHeight(x: number, z: number) {
   y += noise(x * 0.043, z * 0.043) * 0.65;
   y += noise(x * 0.12, z * 0.12) * 0.18;
   y += noise(x * 0.37, z * 0.37) * 0.045;
-  y += distant * (9 + 17 * noise(x * 0.011, z * 0.014));
+  if (distant) y += distant * (9 + 17 * noise(x * 0.011, z * 0.014));
   for (const [cx, cz, radius, depth] of craters) {
     const dx = x - cx, dz = z - cz;
+    // Beyond even the widest lobe of the ejecta apron the crater
+    // contributes nothing. Skip its trigonometry for the distant terrain.
+    if (dx * dx + dz * dz > (1.7 * 1.045 * radius) ** 2) continue;
     const angle = Math.atan2(dz, dx);
     const r = Math.hypot(dx, dz) / (radius * (1 + 0.045 * Math.sin(angle * 5 + cx)));
     if (r > 1.7) continue;
@@ -101,11 +105,15 @@ export function createLunarTerrain(quality: ResolvedQuality) {
 export function createRegolithGrain() {
   const size = 512, data = new Uint8Array(size * size * 4);
   const relief = new Float32Array(size * size);
+  // Only 68 x 68 distinct lattice values feed the two dust scales.
+  const stride = Math.floor((size - 1) * .13) + 2;
+  const values = Float64Array.from({ length: stride * stride }, (_, i) => lattice(i % stride, Math.floor(i / stride)));
+  const sample = (x: number, y: number) => values[y * stride + x];
   let state = 19721211;
   const random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    relief[y * size + x] = 127 + noise(x * 0.031, y * 0.031) * 12
-      + noise(x * 0.13, y * 0.13) * 8 + (random() - 0.5) * 19;
+    relief[y * size + x] = 127 + noise(x * 0.031, y * 0.031, sample) * 12
+      + noise(x * 0.13, y * 0.13, sample) * 8 + (random() - 0.5) * 19;
   }
   // Small impact pits and their raised lips sit above the dust grain scale.
   // Wrap each stamp across tile edges so the repeat stays continuous.
@@ -123,7 +131,9 @@ export function createRegolithGrain() {
   }
   for (let i = 0; i < size * size; i++) {
     const shade = THREE.MathUtils.clamp(relief[i], 0, 255);
-    data.set([shade, shade, shade, 255], i * 4);
+    const offset = i * 4;
+    data[offset] = data[offset + 1] = data[offset + 2] = shade;
+    data[offset + 3] = 255;
   }
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;

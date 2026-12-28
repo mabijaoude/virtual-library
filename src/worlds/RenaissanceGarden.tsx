@@ -1,6 +1,6 @@
 import { useLoader } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { RoomClock } from "./roomTime";
 import { bark, carvedStone, cypressWind, gardenShade, hedgerow, urnFinish } from "./gardenBreeze";
@@ -11,8 +11,9 @@ import type { ResolvedQuality } from "./types";
 // The terrace and reliefs use the marble already loaded by the entrance.
 // Leave shared UV transforms untouched when another room uses the same maps.
 export function useLoggiaStone() {
-  const maps = useTexture({ map: "/worlds/assets/materials/marble-color.webp", normalMap: "/worlds/assets/materials/marble-normal.webp" });
-  useEffect(() => {
+  const urls = useMemo(() => ({ map: "/worlds/assets/materials/marble-color.webp", normalMap: "/worlds/assets/materials/marble-normal.webp" }), []);
+  const maps = useTexture(urls);
+  useLayoutEffect(() => {
     for (const [texture, colorSpace] of [[maps.map, THREE.SRGBColorSpace], [maps.normalMap, THREE.NoColorSpace]] as const) {
       if (texture.colorSpace === colorSpace) continue;
       texture.colorSpace = colorSpace;

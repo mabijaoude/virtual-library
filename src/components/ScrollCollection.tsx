@@ -1,6 +1,6 @@
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { isTapGesture } from "../navigation";
 import type { Book } from "../types";
@@ -85,7 +85,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
     scale: new THREE.Vector3()
   }), []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     papyrusMap.colorSpace = THREE.SRGBColorSpace;
     for (const texture of [papyrusMap, papyrusNormal, papyrusRoughness]) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

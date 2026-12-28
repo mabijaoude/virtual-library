@@ -1,18 +1,18 @@
 # Performance optimization cycle
 
-The application ships an interactive shell before it starts the expensive 3D path. The runtime sequence is:
+## From the preview to the first frame
 
-1. render the branded shell and mark `library:shell-ready`;
-2. fetch the slim catalogue and mark `library:catalog-ready`;
-3. lazy-load the scene bundle and the compact authored room model;
-4. build the model, shelves, required furnishing materials, labels, room details, exterior, lighting, and effects concurrently;
-5. assemble the compact room and prepare its materials with `compileAsync`, allowing parallel shader compilation where the browser supports it;
-6. open navigation on the first complete frame, without an additional timed reveal;
-7. on explicitly selected cinematic sessions, request the complete model after the room has been interactive for a sustained interval and fade it in without blocking navigation.
+1. The browser reads the saved room and display preferences. It requests the selected preview, compact model and only the material maps that room uses. Catalogue-only mode requests the preview without starting WebGL.
+2. The catalogue, the 3D renderer and the selected room module load concurrently. The compact model starts decoding as WebGL creates its context.
+3. The application assembles the architecture, furnishings, exterior, lights, shelves, labels and collection behind the preview. The final progress step is reserved for the first rendered view.
+4. The renderer [prepares materials](https://threejs.org/docs/pages/WebGLRenderer.html#compile) for the correct camera, lights and render target. The museum pool has its own reflection camera. Where available, [parallel shader compilation](https://developer.mozilla.org/en-US/docs/Web/API/KHR_parallel_shader_compile) keeps the loading interface responsive. Leaving the room cancels readiness checks.
+5. The first complete frame opens navigation. A slow-loading room still permits catalogue browsing. If a required asset fails, Retry clears the failed request and keeps the reader and the local collection intact.
 
-Every quality tier opens with authored architecture, room details, and the complete collection. Lite, balanced, auto, and data-saving sessions retain the compact model to avoid a second transfer and decode pause. An explicitly selected cinematic session upgrades to the complete model after interaction is established. Adaptive quality also controls pixel ratio, shadows, effects, lighting cost, and atlas resolution.
+Auto, Lite, Balanced and data-saving sessions use the compact model throughout. Lite uses smaller versions of the original artwork and panoramas at the same framing. The full versions remain available in Balanced and Cinematic.
 
-Default sessions use the authored practical, ambient, hemisphere, and directional lighting rig, plus small procedural contact and window-light masks. Shadow-map passes, HDR reflections, refraction, and post-processing belong to explicit cinematic sessions. Lite and balanced use transparent glass and water without the additional full-scene transmission pass. Cinematic includes its HDR environment in the pre-interaction readiness gate; its larger architecture model remains deferred.
+Cinematic starts the higher-detail download after the compact room is visible and a short idle window has opened. The second model prepares its own materials out of sight. Texture uploads share time with navigation. The renderer switches both models in one commit, preserving their original translucency, pose and lighting. A failed optional download leaves the room usable.
+
+All tiers use the same physical fixtures, directional daylight, contact shading and window light. Thin glazing uses view-dependent reflectance without another full-scene refraction pass. Cinematic adds shadow maps and, where appropriate, HDR reflections and screen-space effects. The HDR environment is ready before entry.
 
 Compact startup models keep 512px source resolution but use native WebP texture decoding to minimize both transfer and time-to-first-room. Complete models retain 1024px GPU-compressed KTX2 textures for steady-state visual quality and memory efficiency.
 
@@ -24,7 +24,7 @@ The canvas exposes measured draw submissions across all passes, triangles, geome
 
 Large books are fetched concurrently with metadata, tokenized in a worker, sanitized section by section, and rendered through section virtualization. Reader requests are abortable and successful content uses a two-book/20 MiB LRU.
 
-Book spine labels are packed into one worker-generated `OffscreenCanvas` atlas and rendered with one instanced mesh. A single renderer survives room transitions. Model clones share tuned materials within each room, while source models use a bounded two-room cache with delayed eviction. Shelf and furnishing materials load only the families required by the active room. Procedural ambience starts only when requested, follows the camera, and stops while reading or when the tab is hidden.
+Book spine labels are packed into one canvas atlas and rendered with one instanced mesh. A single renderer survives room transitions. Model clones share tuned materials within each room, while source models use a bounded two-room cache with delayed eviction. Shelf and furnishing materials load only the families required by the active room. Procedural ambience starts only when requested, follows the camera, and stops while reading or when the tab is hidden.
 
 ## Enforced budgets
 

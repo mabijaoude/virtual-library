@@ -3,6 +3,7 @@ import { AlexandriaHarborExterior } from "./AlexandriaExterior";
 import { palmBreeze, quayLight } from "./breeze";
 import { finishMaterial } from "./surfaceFinish";
 import type { SurfaceMotion } from "./roomTime";
+import { roomImage } from "./loading";
 import { getWorld } from "./registry";
 import type { WorldEnvironmentProps } from "./types";
 
@@ -91,7 +92,7 @@ export default function AlexandriaWorld(props: WorldEnvironmentProps) {
       exterior={(
         <AlexandriaHarborExterior
           quality={props.quality}
-          backplateUrl={world.assets.backplate!}
+          backplateUrl={roomImage(world.assets.backplate!, props.quality)}
         />
       )}
     />

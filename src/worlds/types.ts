@@ -63,6 +63,7 @@ export type BayAnchor = {
 };
 
 export type WorldEnvironmentProps = {
+  presented?: boolean;
   reducedMotion: boolean;
   quality: ResolvedQuality;
   onArchitectureReady?: () => void;

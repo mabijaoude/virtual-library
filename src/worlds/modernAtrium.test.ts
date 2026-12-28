@@ -16,6 +16,7 @@ const hooks = vi.hoisted(() => ({
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useMemo: (create: () => unknown) => create(), useRef: (current: unknown) => ({ current }),
+  useLayoutEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useEffect: (effect: SceneTestHooks["effects"][number]) => { hooks.effects.push(effect); },
   useState: (initial: unknown) => [initial, () => undefined],
   useCallback: (callback: unknown) => callback, useContext: () => "lite"

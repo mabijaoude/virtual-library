@@ -23,7 +23,8 @@ describe("world model loading", () => {
     }
   });
 
-  it("keeps optional complete-model decoding well outside initial readiness", () => {
-    expect(WORLD_MODEL_UPGRADE_DELAY_MS).toBeGreaterThanOrEqual(10_000);
+  it("gives input priority after reveal and starts details during the first visit", () => {
+    expect(WORLD_MODEL_UPGRADE_DELAY_MS).toBeGreaterThan(0);
+    expect(WORLD_MODEL_UPGRADE_DELAY_MS).toBeLessThanOrEqual(1500);
   });
 });

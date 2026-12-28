@@ -4,6 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { atmosphere } from "./atmosphere";
 import { CAMPUS_LAYER } from "./campus";
+import { WindowGlass } from "./WindowGlass";
 import { RoomClock } from "./roomTime";
 import { CoastalFlight } from "./CoastalFlight";
 import { createPool } from "./reflectingPool";
@@ -113,12 +114,13 @@ export function CampusCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
 }
 
 function MuseumGlazing({ quality }: { quality: ResolvedQuality }) {
-  const structure = useTexture({
+  const urls = useMemo(() => ({
     map: "/worlds/assets/materials/shelf-concrete-color.webp",
     normalMap: "/worlds/assets/materials/shelf-concrete-normal.webp",
     roughnessMap: "/worlds/assets/materials/shelf-concrete-roughness.webp"
-  });
-  useEffect(() => {
+  }), []);
+  const structure = useTexture(urls);
+  useLayoutEffect(() => {
     for (const [key, texture] of Object.entries(structure)) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = key === "map" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -143,14 +145,11 @@ function MuseumGlazing({ quality }: { quality: ResolvedQuality }) {
       <InstancedBoxes transforms={mullions} color="#26343e" roughness={0.3} metalness={0.72} castShadow={false} />
       <mesh position={[0, 4.05, -9.54]} renderOrder={-1} raycast={() => null}>
         <planeGeometry args={[24.15, 6.7]} />
-        <meshPhysicalMaterial
+        <WindowGlass
           color="#b9d7df"
           roughness={0.08}
           metalness={0.02}
-          transmission={quality === "cinematic" ? 0.28 : 0}
-          transparent
           opacity={quality === "lite" ? 0.1 : 0.16}
-          depthWrite={false}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -197,15 +196,16 @@ function AtriumSunlight() {
 }
 
 function MuseumTerrace({ quality }: { quality: ResolvedQuality }) {
-  const surfaces = useTexture({
+  const urls = useMemo(() => ({
     stoneMap: "/worlds/assets/materials/marble-color.webp",
     stoneNormal: "/worlds/assets/materials/marble-normal.webp",
     stoneRoughness: "/worlds/assets/materials/marble-roughness.webp",
     concreteMap: "/worlds/assets/materials/shelf-concrete-color.webp",
     concreteNormal: "/worlds/assets/materials/shelf-concrete-normal.webp",
     concreteRoughness: "/worlds/assets/materials/shelf-concrete-roughness.webp"
-  });
-  useEffect(() => {
+  }), []);
+  const surfaces = useTexture(urls);
+  useLayoutEffect(() => {
     for (const [key, texture] of Object.entries(surfaces)) {
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = key.endsWith("Map") ? THREE.SRGBColorSpace : THREE.NoColorSpace;

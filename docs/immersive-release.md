@@ -7,7 +7,7 @@ Each room opens with its architecture, furnishings, shelf labels and collection 
 - Keep one renderer across room changes and prepare the assembled room's shaders before the first complete frame.
 - Remove the extra timed reveal after readiness. Measure stages and actual renderer submissions so later work can distinguish loading from frame cost.
 - Share tuned model materials, retain a bounded source-model cache, and stop continuous rendering while reading or when the page is hidden.
-- Keep refraction, shadow maps, HDR environments, and post-processing in Cinematic. Transparent glass and water remain visible in lighter modes without a second full-scene transmission pass.
+- Reserve shadow maps, HDR environments and post-processing for Cinematic. Thin glazing retains its reflections in every mode without a second full-scene transmission pass.
 - Generate boot preloads and runtime URLs from one asset-revision manifest.
 
 ## Room changes
