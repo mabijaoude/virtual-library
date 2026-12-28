@@ -226,7 +226,9 @@ For scene changes, follow [Scene development](docs/scene-development.md). For a 
 
 ## Privacy, accessibility, and limits
 
-The clean application has no account system, analytics integration, or server-side upload endpoint. App assets are bundled locally. Your hosting provider can retain access logs, and Markdown may include external links or images that contact other sites.
+The static release and default Docker setup have tracking off. There are no accounts or server-side book uploads. The [hosted demo](https://virtual-library.codefactory.synology.me/privacy.html) counts visits with Google Analytics according to regional preferences. Use **Controls → Analytics choices** to decline or change your choice. Book contents, searches and reading progress are excluded from the page view.
+
+Your host can retain request logs. External links and images in Markdown may contact other sites. See [privacy and local storage](public/privacy.html).
 
 Keyboard controls, modal focus handling, touch navigation, and reduced-motion support are included. The 3D rooms are a visual WebGL experience and do not provide equivalent screen-reader navigation. Real-device and assistive-technology coverage remains limited.
 

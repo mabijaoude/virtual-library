@@ -6,11 +6,24 @@ services:
     image: ${IMAGE_REF:-virtual-library:dev}
     container_name: ${COMPOSE_PROJECT_NAME:-virtual-library}-web
     restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DEPLOYED_COMMIT: ${DEPLOYED_COMMIT:-}
+      ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-false}
+      GA4_MEASUREMENT_ID: ${GA4_MEASUREMENT_ID:-}
+      ANALYTICS_CONSENT_MODE: ${ANALYTICS_CONSENT_MODE:-regional-basic}
+      ANALYTICS_CONSENT_VERSION: ${ANALYTICS_CONSENT_VERSION:-2}
+      ANALYTICS_REGION_ENDPOINT: ${ANALYTICS_REGION_ENDPOINT:-/privacy/region}
+      ANALYTICS_REGION_POLICY_VERSION: ${ANALYTICS_REGION_POLICY_VERSION:-1}
+      ANALYTICS_UNKNOWN_REGION: ${ANALYTICS_UNKNOWN_REGION:-require-consent}
+      ANALYTICS_OUTSIDE_PROTECTED: ${ANALYTICS_OUTSIDE_PROTECTED:-auto-grant}
+      CONSENT_REGION_UPSTREAM: ${CONSENT_REGION_UPSTREAM:-}
+      CONSENT_TRUSTED_PROXIES: ${CONSENT_TRUSTED_PROXIES:-}
     ports:
       - "${HOST_PORT:-5587}:80"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
-      interval: 15s
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health.json"]
+      interval: 10m
       timeout: 5s
       retries: 8
       start_period: 10s

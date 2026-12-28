@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent as ReactDragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import edition from "@edition";
+import { useAnalytics } from "./analytics";
 import AsyncBoundary from "./components/AsyncBoundary";
 import MobileJoystick from "./components/MobileJoystick";
 import NavigationGuide from "./components/NavigationGuide";
@@ -90,6 +91,7 @@ function releaseCursor() {
 }
 
 export default function App() {
+  const analytics = useAnalytics();
   const [manifest, setManifest] = useState<LibraryManifest>();
   const [error, setError] = useState<string>();
   const [catalogRetry, setCatalogRetry] = useState(0);
@@ -815,6 +817,16 @@ export default function App() {
       onDrop={handleLibraryDrop}
     >
       {error && <div className="catalog-error" role="status"><span>{error}</span><button type="button" onClick={() => setCatalogRetry((value) => value + 1)}>Retry</button></div>}
+      {analytics.prompt && !displaySettingsOpen && !reader && !atlasOpen && !searchOpen && !selectedBook && (
+        <aside className="analytics-prompt" aria-label="Analytics choices">
+          <p>Allow Google Analytics to count visits? Your books and searches stay private. <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
+          <div>
+            <button type="button" onClick={() => analytics.choose("accepted")}>Accept</button>
+            <button type="button" onClick={() => analytics.choose("declined")}>Decline</button>
+            <button type="button" onClick={analytics.dismiss}>Later</button>
+          </div>
+        </aside>
+      )}
       <RoomPreview world={world} />
       {sceneRequested && sceneEnabled && LibraryScene && (
         <AsyncBoundary
@@ -1043,6 +1055,17 @@ export default function App() {
               <h2 id="book-controls-title">Your books</h2>
               <button type="button" onClick={() => { setDisplaySettingsOpen(false); setBrowserLibraryOpen(true); }}><Database size={17} />Add &amp; manage books</button>
               <small>Import Markdown files and manage books saved in this browser.</small>
+            </section>
+            <section className="display-preferences privacy-controls" aria-label="Privacy settings">
+              {analytics.id && <details>
+                <summary>Analytics choices</summary>
+                <p role="status">Google Analytics is {analytics.active ? "on" : "off"} for this visit.</p>
+                <div>
+                  <button type="button" onClick={() => analytics.choose("accepted")}>Accept</button>
+                  <button type="button" onClick={() => analytics.choose("declined")}>Decline</button>
+                </div>
+              </details>}
+              <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy and local storage</a>
             </section>
           </section>
         </>

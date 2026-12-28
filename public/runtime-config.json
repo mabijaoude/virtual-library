@@ -1,0 +1,15 @@
+{
+  "analytics": {
+    "enabled": false,
+    "provider": "",
+    "measurementId": "",
+    "consentMode": "regional-basic",
+    "consentVersion": 2,
+    "regionPolicy": {
+      "policyVersion": 1,
+      "endpoint": "/privacy/region",
+      "unknownRegion": "require-consent",
+      "outsideProtectedRegions": "auto-grant"
+    }
+  }
+}

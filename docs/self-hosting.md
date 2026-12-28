@@ -25,6 +25,14 @@ docker compose up -d --build
 
 Open <http://localhost:5587>.
 
+### Optional visit counts
+
+The static site and Docker defaults leave Google Analytics off. No key, region service or account is needed. The Docker image exposes `/health.json` for readiness and `/runtime-config.json` for the public policy. Keep personal settings and server addresses outside the repository.
+
+For a public deployment that opts in, the container requires `APP_ENV=production`, `ANALYTICS_ENABLED=true` and its own `GA4_MEASUREMENT_ID`. Set `CONSENT_REGION_UPSTREAM` to a trusted server origin that answers `/api/privacy/region`. Set `CONSENT_TRUSTED_PROXIES` only to space-separated proxy networks whose ingress overwrites `X-Real-IP`. Keep the proxy origin private. An absent service, an invalid reply or a protected region requires consent before the tag loads. Only a valid general decision permits an automatic visit count. A saved decline takes precedence.
+
+The optional integration sends a single library page view without book content, query parameters or search terms. Disable automatic interaction measurement in the host property and review the [privacy notice](../public/privacy.html) for your own deployment.
+
 To choose a stable project name and host port, create an uncommitted `.env` file:
 
 ```dotenv

@@ -221,6 +221,30 @@ button { color: inherit; }
 .display-settings > footer small { max-width: 190px; color: var(--muted); font-size: 9px; line-height: 1.4; }
 .display-settings > footer button { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); cursor: pointer; font-size: 10px; }
 .display-settings > footer button:disabled { cursor: default; opacity: .4; }
+.analytics-prompt {
+  position: fixed; z-index: 55; left: 50%; transform: translateX(-50%);
+  bottom: max(18px, env(safe-area-inset-bottom)); width: min(390px, calc(100vw - 320px));
+  padding: 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel-solid); color: var(--text); box-shadow: 0 6px 25px #0004;
+  font-size: 13px; line-height: 1.45;
+}
+.analytics-prompt p { margin: 0 0 10px; }
+.analytics-prompt a, .privacy-controls a { color: var(--text); text-decoration: underline; }
+.privacy-controls a, .privacy-controls details { font-size: 13px; }
+.privacy-controls summary { cursor: pointer; padding: 12px 0; }
+.privacy-controls a { display: inline-block; padding: 10px 0; }
+.analytics-prompt div, .privacy-controls details div { display: flex; gap: 7px; }
+.analytics-prompt button, .privacy-controls details button {
+  flex: 1; font: inherit; min-height: 44px; cursor: pointer;
+  color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--panel-solid));
+  border: 1px solid var(--line); border-radius: 7px;
+}
+@media (max-width: 670px) {
+  .analytics-prompt { bottom: calc(140px + env(safe-area-inset-bottom)); width: min(365px, calc(100vw - 24px)); }
+}
+@media (max-height: 480px) {
+  .analytics-prompt { width: min(340px, calc(100vw - 230px)); bottom: 10px; font-size: 12px; padding: 9px; }
+}
 .import-button { position: relative; }
 .import-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; border: 1px solid var(--panel-solid); border-radius: 999px; color: var(--accent-text); background: var(--accent); font-size: 9px; font-weight: 800; }
 .browser-file-input { position: fixed; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

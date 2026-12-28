@@ -18,6 +18,8 @@ RUN pnpm build
 FROM nginx:1.30.4-alpine3.24 AS web
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 scripts/40-library-runtime.sh /docker-entrypoint.d/40-library-runtime.sh
+COPY public/runtime-config.json /etc/library-defaults.json
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80

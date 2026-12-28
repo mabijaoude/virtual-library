@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Privacy and local storage | Virtual Library</title>
+  <style>
+    body { margin: 0 auto; max-width: 42rem; padding: 3rem 1.3rem; background: #101e27; color: #f4efe5; font: 1.05rem/1.65 system-ui, sans-serif }
+    a { color: #ffda96; text-underline-offset: .2em } h1,h2 { line-height: 1.15; font-family: Georgia,serif; font-weight: normal } h1 { font-size: clamp(2rem,6vw,3rem) } h2 { margin-top: 1.6em; color: #e3bc7b }
+  </style>
+</head>
+<body>
+  <a href="/">Return to Virtual Library</a>
+  <main>
+    <h1>Privacy and local storage</h1>
+    <h2>Books and reading history</h2>
+    <p>Files you import through the library stay in this browser. It also remembers your settings, shelf arrangement and reading positions. Clearing site data can erase these, so keep the original files. Books bundled by a host are accessible to anyone who can visit that site.</p>
+    <p>Hosts can keep request logs. External images and links in Markdown can contact other sites.</p>
+    <h2>Counting visits</h2>
+    <p>The standalone release has tracking off by default. If the host enables Google Analytics, choose <strong>Controls → Analytics choices</strong> in the library to accept or decline at any time. Your choice is stored in this browser and takes priority over the regional default.</p>
+    <p>Without a saved choice, the enabled site first asks its own server for a regional decision. The hosted demo uses a local <a href="https://db-ip.com/" rel="noreferrer">IP geolocation database by DB-IP</a>. Only the decision returns to the browser. The lookup can be inaccurate, especially with a VPN.</p>
+    <p>For the EEA, United Kingdom, Switzerland and unknown locations, Google Analytics stays off until you accept. Elsewhere it starts automatically for the visit unless you previously declined. You can always use the library without accepting.</p>
+    <p>When active, Google receives a page view and may process identifiers, cookies, IP address and browser information. The library excludes book contents, search terms, URL parameters and reading progress from the page view. Advertising features are disabled. Learn <a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">how Google processes data</a>.</p>
+  </main>
+</body>
+</html>

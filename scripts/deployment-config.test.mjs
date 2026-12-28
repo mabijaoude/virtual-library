@@ -11,7 +11,10 @@ describe("stock deployment configuration", () => {
     expect(Object.keys(compose.services)).toEqual(["web"]);
     expect(compose.services.web.build).toEqual({ context: ".", target: "web" });
     expect(compose.services.web.ports).toEqual(["${HOST_PORT:-5587}:80"]);
-    expect(compose.services.web.healthcheck.test).toEqual(["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]);
+    expect(compose.services.web.healthcheck.test).toEqual(["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health.json"]);
+    expect(nginx).toMatch(/location = \/health\.json \{\s+access_log off;/);
+    expect(compose.services.web.healthcheck.interval).toBe("10m");
+    expect(compose.services.web.environment.ANALYTICS_ENABLED).toBe("${ANALYTICS_ENABLED:-false}");
     expect(JSON.stringify(compose)).not.toMatch(/192\.168\.|\/volume\d+\/|[A-Z]:\\Users\\|\/home\/[^/]+\//i);
   });
 
