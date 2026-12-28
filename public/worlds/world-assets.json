@@ -363,11 +363,11 @@
         "audioZones": [
           "harbor-wind"
         ],
-        "bytes": 13000821,
-        "modelBytes": 9856528,
-        "contentHash": "5682669a5358c94b97f18e3cd4d49c9c1b8c2c2ba9202ac14839c228d79e0c39",
-        "triangles": 205212,
-        "vertices": 234360,
+        "bytes": 13050221,
+        "modelBytes": 9905928,
+        "contentHash": "2973b9580921302af5b6ff3275f3b575c57f19a2b7e59f1c45df4ab5c884bee5",
+        "triangles": 209820,
+        "vertices": 243576,
         "nodes": 71,
         "materials": 23,
         "drawCalls": 37,
@@ -383,11 +383,11 @@
         "audioZones": [
           "harbor-wind"
         ],
-        "bytes": 4831933,
-        "modelBytes": 1687640,
-        "contentHash": "305c951fb83dcd94eb4b0dc0e65dbb70ae93077d0b8057457849bf44d7a3e0c8",
-        "triangles": 179864,
-        "vertices": 188716,
+        "bytes": 4921673,
+        "modelBytes": 1777380,
+        "contentHash": "b39da313b11d7532c016a7280e0b2adf54003efcf78794bcfdbbac9d862dc7ee",
+        "triangles": 187928,
+        "vertices": 204844,
         "nodes": 59,
         "materials": 17,
         "drawCalls": 25,

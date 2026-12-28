@@ -58,7 +58,34 @@ const rushes = `
                     * (1.+detail*(.21*ridge+.24*braid)+.43*wear);
 `;
 
+// Small stone tesserae follow the compass in concentric courses. A whole
+// number of pieces closes each ring across atan's discontinuity. The
+// straight key borders use the same cut size in the floor plane.
+const tesserae = `
+  float r = length(pt.xz);
+  vec2 grid = pt.xz/.039;
+  if (r < 3.57 && r > .01) {
+    float row = r/.039;
+    float count = floor(6.2831853*(floor(row)+.5));
+    grid = vec2(row, atan(pt.z,pt.x)*count/6.2831853 + .5*mod(floor(row),2.));
+  }
+  float fleck = grain(pt.xz*124.);
+  float chip = grainHash(floor(grid));
+  vec2 cell = abs(fract(grid)-.5);
+  float edge = .5-max(cell.x,cell.y) + fleck*.063;
+  float footprint = length(fwidth(pt.xz))/.039;
+  float detail = 1. - smoothstep(.22,1.04,footprint);
+  float grout = (1.-smoothstep(.006,.048+.4*footprint,edge)) * min(1.,.088/max(.001,footprint)) * detail;
+  float wear = (chip-.5) * detail;
+  diffuseColor.rgb *= .98 + .33*wear + .19*fleck;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.133,.088,.047), grout*.69);
+  surfaceRelief = .0015*wear - .0017*grout;
+`;
+
 const surfaces: SurfaceMotion = (material, clock) => {
+  if (material.name === "Pinakes stone inlay" || material.name === "Tessellated borders") {
+    finishMaterial(material, "stone-inlay", tesserae);
+  }
   if (material.name === "Painted amphorae") finishMaterial(material, "lotus", slipware);
   if (material.name === "Reed carriers") finishMaterial(material, "rushes", rushes);
   if (material.name === "Papyrus coils") finishMaterial(material, "papyrus", `

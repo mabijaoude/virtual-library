@@ -13,6 +13,7 @@ import { RoomDetails } from "./RoomDetails";
 import { windowWeather } from "./windowWeather";
 import { RoomClock, useRoomTime, type Movement, type SurfaceMotion } from "./roomTime";
 import { RoomGrounding } from "./RoomGrounding";
+import { finishPaving } from "./paving";
 import { DecoEntrance, RenaissanceEntrance } from "./RefinedEntrances";
 import { RENAISSANCE_DOME, RENAISSANCE_SOFFIT } from "./renaissanceArchitecture";
 import { InstancedBoxes } from "./shared";
@@ -308,6 +309,7 @@ function WorldModel({ world, url, quality, visible = true, onReady, onSettled, s
             movements.push(move);
           }
           if (world.id === "alexandria" && clone.name.toLowerCase().includes("mouseion floor limestone")) {
+            finishPaving(clone, "limestone");
             clone.roughness = 0.96;
             clone.roughnessMap = null;
             clone.normalScale.set(0.22, 0.22);
@@ -320,6 +322,7 @@ function WorldModel({ world, url, quality, visible = true, onReady, onSettled, s
             // like an unexplained luminous panel reflected in the nave. Keep
             // the marble softly reflective, but let actual room lights define
             // its highlights instead of the off-stage environment texture.
+            finishPaving(clone, "marble");
             clone.roughness = 0.94;
             clone.metalness = 0;
             clone.envMapIntensity = 0.02;

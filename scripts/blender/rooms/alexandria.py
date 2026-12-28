@@ -94,12 +94,17 @@ def furnish(w):
             gold.lathe((x, 7.32, z), [(0.11, -0.139), (0.2, -0.1), (0.27, -0.063), (0.27, 0.077)], GOLD, 12)
             for j in range(8):
                 a = j * pi / 4
-                carving.box(
-                    (x + 0.49 * cos(a), 7.314, z + 0.49 * sin(a)),
-                    (0.48, 0.1, 0.135),
-                    STONE if j % 2 else SEA,
-                    (0, -a, 0),
-                )
+                # A folded petal nested under the gilded boss. Keep the
+                # entire coffer in the first model, including its relief.
+                out = Vector((cos(a), 0, sin(a)))
+                across = Vector((-sin(a), 0, cos(a)))
+                rings = []
+                for r, width, depth in ((0.225, 0.044, 0.07), (0.48, 0.13, 0.12),
+                                        (0.655, 0.091, 0.089), (0.806, 0.009, 0.042)):
+                    p = Vector((x, 7.38, z)) + r * out
+                    rings.append([p - width * across - UP * 0.038, p - depth * UP,
+                                  p + width * across - UP * 0.038, p])
+                paint.loft(rings, STONE if j % 2 else SEA)
     scriptorium(w)
 
     # Projecting sun disk and shadow reveal on the plain return opposite
