@@ -817,9 +817,9 @@ export default function App() {
       onDrop={handleLibraryDrop}
     >
       {error && <div className="catalog-error" role="status"><span>{error}</span><button type="button" onClick={() => setCatalogRetry((value) => value + 1)}>Retry</button></div>}
-      {analytics.prompt && !displaySettingsOpen && !reader && !atlasOpen && !searchOpen && !selectedBook && (
+      {analytics.prompt && sceneInteractionEnabled && !quietMode && !PREVIEW_MODE && (
         <aside className="analytics-prompt" aria-label="Analytics choices">
-          <p>Allow Google Analytics to count visits? Your books and searches stay private. <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
+          <p>Allow Google Analytics to count visits? <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
           <div>
             <button type="button" onClick={() => analytics.choose("accepted")}>Accept</button>
             <button type="button" onClick={() => analytics.choose("declined")}>Decline</button>
