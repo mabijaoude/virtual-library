@@ -52,6 +52,11 @@ export async function prepareScene(
   const parallel = context.getExtension("KHR_parallel_shader_compile");
   if (!parallel) return;
   const pending = new Set(renderer.info.programs);
+  // On first entry, use time spent waiting for shader links to upload the
+  // decoded material maps. Stop as soon as linking finishes. The first real
+  // draw can upload the remainder and needn't wait for another idle slice.
+  const maps = root === scene ? modelTextures(root) : [];
+  let index = 0;
   while (pending.size && !signal.aborted && !context.isContextLost()) {
     for (const entry of pending) {
       if (!entry.usedTimes || !entry.program ||
@@ -59,7 +64,14 @@ export async function prepareScene(
         pending.delete(entry);
       }
     }
-    if (pending.size) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    if (pending.size) {
+      const budget = performance.now() + 4;
+      while (index < maps.length && performance.now() < budget) {
+        const map = maps[index++];
+        if (!map.isRenderTargetTexture && map.image) renderer.initTexture(map);
+      }
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
   }
 }
 

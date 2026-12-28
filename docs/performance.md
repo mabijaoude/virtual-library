@@ -14,6 +14,10 @@ Cinematic starts the higher-detail download after the compact room is visible an
 
 All tiers use the same physical fixtures, directional daylight, contact shading and window light. Thin glazing uses view-dependent reflectance without another full-scene refraction pass. Cinematic adds shadow maps and, where appropriate, HDR reflections and screen-space effects. The HDR environment is ready before entry.
 
+In Auto the renderer measures frame times separately for each room. Smooth high-density displays can step up to 1.75 device pixels per CSS pixel, with separate pixel budgets for Lite and Balanced. A data-saving connection or a constrained device skips that increase. Two slow sampling windows reduce resolution without downloading another room. Changing the quality level manually uses the same preparation gate as a room transition and restores the camera.
+
+A diffuse light probe combines skylight with colour reflected by the room's main materials. Its nine spherical harmonic coefficients are calculated once per room and quality level. The light responds to surface orientation without an extra scene pass or texture download.
+
 Compact startup models keep 512px source resolution but use native WebP texture decoding to minimize both transfer and time-to-first-room. Complete models retain 1024px GPU-compressed KTX2 textures for steady-state visual quality and memory efficiency.
 
 Alexandria and the two space rooms render their Cinematic lighting and detailed models directly, without the screen-space effect chain. The full-model walkthrough produced saturated frames with that chain in the two space rooms; direct rendering follows Alexandria's existing policy. Procedural contact shading remains available in these rooms.
@@ -23,6 +27,8 @@ The loading screen reports real aggregate progress for code, architecture, colle
 The canvas exposes measured draw submissions across all passes, triangles, geometry/texture/program counts, frame-time p95, FPS, quality, model tier, renderer identity, and atlas telemetry. Steady-state sampling begins after presentation and excludes the first resumed frame. Profile only a visible, unoccluded test session and record the browser, GPU, viewport, cache state, and quality; background scheduling is not a production performance benchmark.
 
 Large books are fetched concurrently with metadata, tokenized in a worker, sanitized section by section, and rendered through section virtualization. Reader requests are abortable and successful content uses a two-book/20 MiB LRU.
+
+The shelves share instanced frame parts by finish. Populated collections reuse indexed cover geometry, including the curved spine and its texture seams. A hover or selection uploads only the changed range of instance transforms, including scroll ends and label pages. Idle collections skip this work.
 
 Book spine labels are packed into one canvas atlas and rendered with one instanced mesh. A single renderer survives room transitions. Model clones share tuned materials within each room, while source models use a bounded two-room cache with delayed eviction. Shelf and furnishing materials load only the families required by the active room. Procedural ambience starts only when requested, follows the camera, and stops while reading or when the tab is hidden.
 

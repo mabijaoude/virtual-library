@@ -1,3 +1,4 @@
+import { CollectionMotion } from "./collectionMotion";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -32,10 +33,11 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
   const bindingRef = useRef<THREE.InstancedMesh>(null);
   const tagRefs = useRef<Array<THREE.InstancedMesh | null>>([]);
   const [hoveredId, setHoveredId] = useState<string>();
-  const outwards = useRef(new Float32Array(books.length));
   const pointer = useRef<{ pointerId: number; origin: { x: number; y: number } } | undefined>(undefined);
-  const animationActive = useRef(true);
-  const transforms = useMemo(() => books.map((book) => resolveBookTransform(book.placement, world)), [books, world]);
+  const transforms = useMemo(() => books.map(book => {
+    const presentation = scrollPresentation(book.id);
+    return { ...resolveBookTransform(book.placement, world), presentation, diameter: scrollDiameter(book, presentation) };
+  }), [books, world]);
   const [papyrusMap, papyrusNormal, papyrusRoughness] = useTexture([
     "/worlds/assets/materials/alexandria-papyrus-color.webp",
     "/worlds/assets/materials/alexandria-papyrus-normal.webp",
@@ -96,12 +98,9 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
     windingTexture.anisotropy = quality === "lite" ? 2 : 8;
     windingTexture.needsUpdate = true;
   }, [papyrusMap, papyrusNormal, papyrusRoughness, quality, windingTexture]);
-  useEffect(() => {
-    outwards.current = new Float32Array(books.length);
-    tagRefs.current.length = pages.length;
-    animationActive.current = true;
-  }, [books.length, pages.length, transforms]);
-  useEffect(() => { animationActive.current = true; }, [highlights, hoveredId, selectedBookId]);
+  const motion = useMemo(() => new CollectionMotion(books.length), [books.length, transforms, pages, quality]);
+  useLayoutEffect(() => { tagRefs.current.length = pages.length; }, [pages]);
+  useLayoutEffect(() => { motion.active = true; }, [motion, highlights, hoveredId, selectedBookId]);
   useEffect(() => {
     gl.domElement.dataset.displayArtifacts = "scrolls";
     gl.domElement.dataset.interactiveBooks = String(books.length);
@@ -111,7 +110,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
   useEffect(() => onReady?.(), [onReady, pages]);
   useEffect(() => {
     books.forEach((book, index) => {
-      const presentation = scrollPresentation(book.id);
+      const { presentation } = transforms[index];
       const parchment = new THREE.Color(presentation.parchmentColor);
       const strength = highlights.get(book.id) || 0;
       if (strength) parchment.lerp(new THREE.Color(world.scene.secondary), 0.18 + strength * 0.28);
@@ -136,7 +135,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
     if (innerWindingRef.current?.instanceColor) innerWindingRef.current.instanceColor.needsUpdate = true;
     if (knobRef.current?.instanceColor) knobRef.current.instanceColor.needsUpdate = true;
     if (bindingRef.current?.instanceColor) bindingRef.current.instanceColor.needsUpdate = true;
-  }, [books, highlights, world.scene.secondary]);
+  }, [books, transforms, highlights, world.scene.secondary]);
   useEffect(() => () => {
     cylinder.dispose();
     rod.dispose();
@@ -154,22 +153,19 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
   }), [pages]);
 
   useFrame((_, delta) => {
-    if (!animationActive.current) return;
+    if (!motion.active) return;
+    motion.begin();
     const { matrix, quaternion, euler, position, scale } = scratch;
-    let largestChange = 0;
     books.forEach((book, index) => {
       const transform = transforms[index];
       const hidden = book.id === selectedBookId;
       const targetOut = book.id === hoveredId ? 0.2 : highlights.has(book.id) ? 0.06 : 0;
-      const previous = outwards.current[index] || 0;
-      outwards.current[index] = THREE.MathUtils.damp(previous, targetOut, 10, delta);
-      largestChange = Math.max(largestChange, Math.abs(previous - outwards.current[index]));
+      if (!motion.update(index, targetOut, hidden, delta)) return;
       const visibility = hidden ? 0.0001 : 1;
-      const presentation = scrollPresentation(book.id);
-      const diameter = scrollDiameter(book);
+      const { presentation, diameter } = transform;
       const depth = presentation.depth;
       const tag = presentation.tag;
-      position.copy(transform.position).addScaledVector(transform.front, outwards.current[index] - presentation.recess);
+      position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess);
       position.y += presentation.verticalOffset;
       quaternion.setFromEuler(euler.set(0, transform.rotationY, presentation.tilt, "YXZ"));
       scale.set(diameter * visibility, diameter * visibility, depth * visibility);
@@ -187,7 +183,7 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
 
       for (const side of [-1, 1]) {
         const detailIndex = index * 2 + (side > 0 ? 1 : 0);
-        position.copy(transform.position).addScaledVector(transform.front, outwards.current[index] - presentation.recess + side * (depth / 2 + 0.009));
+        position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess + side * (depth / 2 + 0.009));
         position.y += presentation.verticalOffset;
         scale.set(diameter * presentation.windingScale * visibility, diameter * presentation.windingScale * visibility, presentation.windingDepth * visibility);
         matrix.compose(position, quaternion, scale);
@@ -201,14 +197,14 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
         knobRef.current?.setMatrixAt(detailIndex, matrix);
 
         const bindingVisibility = presentation.hasBinding && !hidden ? 1 : 0.0001;
-        position.copy(transform.position).addScaledVector(transform.front, outwards.current[index] - presentation.recess + side * depth * presentation.bindingPosition);
+        position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index] - presentation.recess + side * depth * presentation.bindingPosition);
         position.y += presentation.verticalOffset;
         scale.set(diameter * 1.035 * bindingVisibility, diameter * 1.035 * bindingVisibility, diameter * 1.035 * bindingVisibility);
         matrix.compose(position, quaternion, scale);
         bindingRef.current?.setMatrixAt(detailIndex, matrix);
       }
 
-      const frontOffset = outwards.current[index] + depth / 2 + 0.105;
+      const frontOffset = motion.offsets[index] + depth / 2 + 0.105;
       const tagCenterY = transform.position.y - diameter / 2 - tag.cord - tag.height / 2 + 0.015;
       position.copy(transform.position).addScaledVector(transform.front, frontOffset);
       position.y = transform.position.y - diameter / 2 - tag.cord / 2 + 0.01;
@@ -217,25 +213,22 @@ export function ScrollCollection({ books, world, selectedBookId, quality, highli
       cordRef.current?.setMatrixAt(index, matrix);
 
       position.copy(transform.position).addScaledVector(transform.front, frontOffset + 0.008);
-      position.y += presentation.verticalOffset;
       position.y = tagCenterY;
       scale.set(tag.width * visibility, tag.height * visibility, 1);
       matrix.compose(position, quaternion, scale);
       const pageIndex = Math.floor(index / PAGE_SIZE);
       const page = pages[pageIndex];
       tagRefs.current[pageIndex]?.setMatrixAt(index - page.offset, matrix);
-
     });
-    if (rollRef.current) rollRef.current.instanceMatrix.needsUpdate = true;
-    if (looseLeafRef.current) looseLeafRef.current.instanceMatrix.needsUpdate = true;
-    if (rodRef.current) rodRef.current.instanceMatrix.needsUpdate = true;
-    if (windingRef.current) windingRef.current.instanceMatrix.needsUpdate = true;
-    if (innerWindingRef.current) innerWindingRef.current.instanceMatrix.needsUpdate = true;
-    if (knobRef.current) knobRef.current.instanceMatrix.needsUpdate = true;
-    if (cordRef.current) cordRef.current.instanceMatrix.needsUpdate = true;
-    if (bindingRef.current) bindingRef.current.instanceMatrix.needsUpdate = true;
-    tagRefs.current.forEach((mesh) => { if (mesh) mesh.instanceMatrix.needsUpdate = true; });
-    if (largestChange < 0.00002) animationActive.current = false;
+    motion.upload(rollRef.current);
+    motion.upload(looseLeafRef.current);
+    motion.upload(rodRef.current);
+    motion.upload(windingRef.current, 2);
+    motion.upload(innerWindingRef.current, 2);
+    motion.upload(knobRef.current, 2);
+    motion.upload(cordRef.current);
+    motion.upload(bindingRef.current, 2);
+    tagRefs.current.forEach((mesh, i) => motion.upload(mesh, 1, pages[i].offset));
   });
 
   const bookForEvent = (event: ThreeEvent<PointerEvent>) => {
@@ -672,8 +665,7 @@ function createPapyrusRollGeometry(radialSegments: number, heightSegments: numbe
   return geometry;
 }
 
-function scrollDiameter(book: Book) {
-  const presentation = scrollPresentation(book.id);
+function scrollDiameter(book: Book, presentation = scrollPresentation(book.id)) {
   return THREE.MathUtils.clamp(0.15 + (book.placement.height - 0.72) * 0.14 + presentation.diameterBias, 0.136, 0.215);
 }
 

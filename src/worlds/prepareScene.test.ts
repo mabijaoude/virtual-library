@@ -45,6 +45,30 @@ describe("room shader preparation", () => {
     expect(getProgramParameter).toHaveBeenCalledTimes(1);
   });
 
+  it("uses shader wait time for first-entry maps only and never uploads a render target", async () => {
+    const texture = new THREE.Texture({} as HTMLImageElement);
+    const output = new THREE.WebGLRenderTarget(4, 4);
+    const material = new THREE.MeshStandardMaterial({ map: texture, roughnessMap: output.texture });
+    const root = new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    const initTexture = vi.fn();
+    const getProgramParameter = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const gl = {
+      initTexture, compile: vi.fn(), info: { programs: [{ usedTimes: 1, program: {} }] },
+      getContext: () => ({ getExtension: () => ({ COMPLETION_STATUS_KHR: 0x91b1 }), getProgramParameter, isContextLost: () => false })
+    } as unknown as THREE.WebGLRenderer;
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+    const { signal } = new AbortController();
+    await prepareScene(gl, camera, root, root, false, signal);
+    expect(initTexture.mock.calls).toEqual([[texture]]);
+    getProgramParameter.mockReturnValueOnce(false);
+    await prepareScene(gl, camera, scene, root, false, signal);
+    expect(initTexture).toHaveBeenCalledTimes(1);
+    (root.children[0] as THREE.Mesh).geometry.dispose();
+    material.dispose();
+    output.dispose();
+    texture.dispose();
+  });
+
   it("stages a shared map once and skips hidden parts of the upgrade", () => {
     const map = new THREE.Texture();
     const material = new THREE.MeshStandardMaterial({ roughnessMap: map, metalnessMap: map });

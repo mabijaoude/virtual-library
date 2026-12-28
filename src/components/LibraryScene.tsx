@@ -4,7 +4,8 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { bookGeometry } from "./bookGeometry";
+import { CollectionMotion } from "./collectionMotion";
 import { bookAtlasLayout } from "../bookAtlas";
 import { recordRoomStage } from "../performance";
 import { updateAmbienceListener } from "../ambient";
@@ -13,10 +14,12 @@ import type { Book, LibraryManifest, SceneMode } from "../types";
 import { focusPoseForBook, resolveBookTransform } from "../worlds/layout";
 import { resolveWalkStep, shelfCollider } from "../worlds/shelfCollision";
 import { useRoomTime } from "../worlds/roomTime";
+import { roomProbe } from "../worlds/indirectLight";
+import { autoDensity, frameWindow, sampleResolution, type ResolutionStep } from "../worlds/resolution";
 import { guidedWalk } from "../worlds/guidedWalk";
 import { preloadShelves, ScrollBays, ShelfBays } from "../worlds/shared";
 import type { QualityPreference, ResolvedQuality, RoomView, SceneLoadProgress, WorldDefinition, WorldId, WorldModule } from "../worlds/types";
-import { roomImage } from "../worlds/loading";
+import { resolveQuality, roomImage } from "../worlds/loading";
 import { prepareScene, usesComposer } from "../worlds/prepareScene";
 import { ScrollCollection } from "./ScrollCollection";
 
@@ -34,7 +37,7 @@ export function preloadScene(world: WorldDefinition, quality: QualityPreference)
   useLoader.preload(GLTFLoader, world.assets.fallbackModel, loader => loader.setMeshoptDecoder(MeshoptDecoder));
   preloadShelves(world);
   if (world.displayArtifact !== "scroll") useTexture.preload(Object.values(leatherTextures));
-  const tier = quality === "auto" ? initialAutoQuality() : quality;
+  const tier = resolveQuality(quality);
   if (world.assets.backplate) useTexture.preload(roomImage(world.assets.backplate, tier));
   if (world.assets.art) useTexture.preload(roomImage(world.assets.art, tier));
   if (quality === "cinematic" && usesComposer(quality, world.id)) void loadPostEffects().catch(() => undefined);
@@ -74,8 +77,9 @@ let rendererSequence = 0;
 
 export default function LibraryScene(props: SceneProps) {
   const [rendererRevision, setRendererRevision] = useState(0);
-  const [quality, setQuality] = useState<ResolvedQuality>(() =>
-    props.qualityPreference === "auto" ? initialAutoQuality() : props.qualityPreference);
+  const quality = resolveQuality(props.qualityPreference);
+  const [autoDpr, setAutoDpr] = useState<number>();
+  useLayoutEffect(() => setAutoDpr(undefined), [props.world.id, props.qualityPreference, rendererRevision]);
   const [visible, setVisible] = useState(!document.hidden);
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
@@ -92,7 +96,7 @@ export default function LibraryScene(props: SceneProps) {
       className={props.interactionEnabled ? "library-canvas" : "library-canvas input-blocked"}
       frameloop={props.paused || !visible ? "demand" : "always"}
       shadows={quality === "cinematic" ? "percentage" : false}
-      dpr={quality === "cinematic" ? [1, 1.65] : quality === "balanced" ? [1, 1.25] : 1}
+      dpr={autoDpr ?? (quality === "cinematic" ? [1, 1.65] : quality === "balanced" ? [1, 1.25] : 1)}
       camera={{ position: props.world.spawn.position, fov: 54, near: 0.06, far: props.world.cameraFar }}
       gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
@@ -105,7 +109,7 @@ export default function LibraryScene(props: SceneProps) {
     >
       <RoomLens inspecting={Boolean(props.selectedBookId) && !props.paused} scroll={props.world.displayArtifact === "scroll"} />
       <RenderLifecycleRecovery onRecreate={recreateRenderer} />
-      {props.environment && <LibraryRoom key={props.world.id} {...props} environment={props.environment} onQualityChange={setQuality} />}
+      {props.environment && <LibraryRoom key={`${props.world.id}:${quality}`} {...props} environment={props.environment} quality={quality} onDensityChange={setAutoDpr} />}
     </Canvas>
   );
 }
@@ -143,7 +147,11 @@ function RoomLens({ inspecting, scroll }: { inspecting: boolean; scroll: boolean
   return null;
 }
 
-function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedBookId, focusBookId, sceneMode, qualityPreference, exposureScale = 1, paused = false, motionPaused = false, interactionEnabled = true, highlights, onSelectBook, onHoverBook, onModeChange, onFocusComplete, onCanvasReady, onArchitectureReady, onProgress, onReady, onQualityChange }: SceneProps & { environment: WorldModule["default"]; onQualityChange: (quality: ResolvedQuality) => void }) {
+function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedBookId, focusBookId, sceneMode, qualityPreference, exposureScale = 1, paused = false, motionPaused = false, interactionEnabled = true, highlights, onSelectBook, onHoverBook, onModeChange, onFocusComplete, onCanvasReady, onArchitectureReady, onProgress, onReady, quality, onDensityChange }: SceneProps & {
+  environment: WorldModule["default"];
+  quality: ResolvedQuality;
+  onDensityChange: (density: number) => void;
+}) {
   const focusedBook = manifest.books.find((book) => book.id === focusBookId);
   const motionPreference = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
   const [systemReducedMotion, setSystemReducedMotion] = useState(motionPreference.matches);
@@ -153,11 +161,10 @@ function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedB
     return () => motionPreference.removeEventListener("change", onChange);
   }, [motionPreference]);
   const reducedMotion = motionPaused || systemReducedMotion;
-  const [adaptiveQuality, setAdaptiveQuality] = useState<ResolvedQuality>(() => initialAutoQuality());
-  const quality = qualityPreference === "auto" ? adaptiveQuality : qualityPreference;
   const postProcessing = usesComposer(quality, world.id);
   const lowPower = quality === "lite";
   const lighting = world.lighting;
+  const indirect = useMemo(() => roomProbe(world, quality), [world, quality]);
   const [canvasReady, setCanvasReady] = useState(false);
   const [architectureReady, setArchitectureReady] = useState(false);
   const [labelsReady, setLabelsReady] = useState(false);
@@ -183,11 +190,6 @@ function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedB
     architectureReported.current = true;
     architectureCallback.current?.();
   }, [architectureReady]);
-
-  useEffect(() => {
-    if (qualityPreference === "auto") setAdaptiveQuality(initialAutoQuality());
-  }, [qualityPreference]);
-  useEffect(() => onQualityChange(quality), [quality, onQualityChange]);
 
   useEffect(() => {
     if (interactionEnabled) return;
@@ -253,9 +255,8 @@ function LibraryRoom({ manifest, world, environment: WorldEnvironment, selectedB
         setCanvasReady(true);
         onCanvasReady?.();
       }} />
-      <SceneTelemetry active={presented && !paused} bookCount={manifest.books.length} shelfCount={manifest.shelves.length} world={world} quality={quality} qualityPreference={qualityPreference} onDecline={setAdaptiveQuality} />
-      <ambientLight intensity={world.scene.ambientIntensity * lighting.ambient * (quality === "lite" ? 1.12 : 1)} color={world.scene.ambient} />
-      <hemisphereLight color={world.scene.ambient} groundColor={world.scene.shelfDark} intensity={lighting.hemisphere} />
+      <SceneTelemetry active={presented && !paused} bookCount={manifest.books.length} shelfCount={manifest.shelves.length} world={world} quality={quality} qualityPreference={qualityPreference} onDensityChange={onDensityChange} />
+      <primitive object={indirect} />
       <directionalLight
         position={world.scene.keyPosition}
         intensity={world.scene.keyIntensity * lighting.key}
@@ -472,21 +473,28 @@ function RenderLifecycleRecovery({ onRecreate }: { onRecreate: () => void }) {
   return null;
 }
 
-function SceneTelemetry({ active, bookCount, shelfCount, world, quality, qualityPreference, onDecline }: {
+function SceneTelemetry({ active, bookCount, shelfCount, world, quality, qualityPreference, onDensityChange }: {
   active: boolean;
   bookCount: number;
   shelfCount: number;
   world: WorldDefinition;
   quality: ResolvedQuality;
   qualityPreference: QualityPreference;
-  onDecline: (quality: ResolvedQuality) => void;
+  onDensityChange: (density: number) => void;
 }) {
-  const { gl, setDpr } = useThree();
+  const { gl, size } = useThree();
   const frames = useRef(0);
   const elapsed = useRef(0);
   const frameTimes = useRef<number[]>([]);
   const skipFrame = useRef(true);
-  const lowered = useRef(false);
+  const sample = useRef(frameWindow());
+  const step = useRef<ResolutionStep>("initial");
+  const constrained = useMemo(() => {
+    const hardware = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean; effectiveType?: string } };
+    const connection = hardware.connection;
+    return Boolean(connection?.saveData || connection?.effectiveType?.endsWith("2g")
+      || (hardware.deviceMemory ?? 8) <= 4 || (hardware.hardwareConcurrency || 8) < 4);
+  }, []);
   useEffect(() => {
     gl.domElement.dataset.sourceBooks = String(bookCount);
     gl.domElement.dataset.shelfBays = String(shelfCount);
@@ -497,10 +505,16 @@ function SceneTelemetry({ active, bookCount, shelfCount, world, quality, quality
   useEffect(() => {
     frames.current = 0;
     elapsed.current = 0;
-    lowered.current = false;
+    sample.current = frameWindow();
     frameTimes.current = [];
     skipFrame.current = true;
-  }, [active, quality, world.id]);
+  }, [active, quality, qualityPreference, world.id, size.width, size.height]);
+  useEffect(() => { step.current = "initial"; }, [qualityPreference, world.id]);
+  useEffect(() => {
+    if (qualityPreference === "auto" && step.current !== "initial") {
+      onDensityChange(autoDensity(quality, step.current, window.devicePixelRatio, size.width * size.height, constrained));
+    }
+  }, [quality, qualityPreference, size.width, size.height, constrained, onDensityChange]);
   useEffect(() => {
     const reset = () => { skipFrame.current = true; };
     document.addEventListener("visibilitychange", reset);
@@ -529,16 +543,16 @@ function SceneTelemetry({ active, bookCount, shelfCount, world, quality, quality
       gl.domElement.dataset.textures = String(gl.info.memory.textures);
       gl.domElement.dataset.shaderPrograms = String(gl.info.programs?.length || 0);
     }
-    if (!lowered.current && elapsed.current > 6) {
-      const fps = frames.current / elapsed.current;
-      gl.domElement.dataset.measuredFps = fps.toFixed(1);
-      if (qualityPreference === "auto" && fps < (quality === "cinematic" ? 48 : 38)) {
-        lowered.current = true;
-        const next = quality === "cinematic" ? "balanced" : "lite";
-        if (next === "lite") setDpr(1);
-        onDecline(next);
-        gl.domElement.dataset.quality = next;
-      }
+    if (frames.current % 60 === 0 && elapsed.current > 1) {
+      gl.domElement.dataset.measuredFps = (frames.current / elapsed.current).toFixed(1);
+    }
+    if (qualityPreference !== "auto") return;
+    const next = sampleResolution(sample.current, step.current, delta);
+    if (next !== step.current) {
+      const density = autoDensity(quality, next, window.devicePixelRatio, size.width * size.height, constrained);
+      // Don't double the recovery time on devices already at native resolution.
+      step.current = next === "sharp" && density <= gl.getPixelRatio() ? "restored" : next;
+      if (density !== gl.getPixelRatio()) onDensityChange(density);
     }
   });
   return null;
@@ -559,21 +573,18 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const labelRef = useRef<THREE.InstancedMesh>(null);
   const [hoveredId, setHoveredId] = useState<string>();
-  const outwards = useRef(new Float32Array(books.length));
   const bookPointer = useRef<{ pointerId: number; origin: { x: number; y: number } } | undefined>(undefined);
   const instanceBoundsDirty = useRef(true);
-  const animationActive = useRef(true);
   const scratch = useMemo(() => ({ matrix: new THREE.Matrix4(), quaternion: new THREE.Quaternion(), euler: new THREE.Euler(), position: new THREE.Vector3(), scale: new THREE.Vector3() }), []);
   const labelAtlas = useBookLabelAtlas(books, world, labelsEnabled, gl.capabilities.maxTextureSize);
-  const bodyGeometry = useMemo(() => new RoundedBoxGeometry(1, 1, 1, 3, 0.08), []);
+  const populated = books.length >= 16;
+  const bodyGeometry = useMemo(() => bookGeometry(populated), [populated]);
+  const selection = useMemo(() => ({ bookIds: books.map(book => book.id), bookIndexOffset: 0 }), [books]);
   const transforms = useMemo(() => books.map((book) => resolveBookTransform(book.placement, world)), [books, world]);
 
-  useEffect(() => {
-    outwards.current = new Float32Array(books.length);
-    instanceBoundsDirty.current = true;
-    animationActive.current = true;
-  }, [books.length, labelAtlas, transforms]);
-  useEffect(() => { animationActive.current = true; }, [highlights, hoveredId, selectedBookId]);
+  const motion = useMemo(() => new CollectionMotion(books.length), [books.length, labelAtlas, transforms]);
+  useLayoutEffect(() => { instanceBoundsDirty.current = true; }, [motion]);
+  useLayoutEffect(() => { motion.active = true; }, [highlights, hoveredId, selectedBookId, motion]);
 
   useEffect(() => {
     gl.domElement.dataset.spineAtlasWorld = world.id;
@@ -612,17 +623,15 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
   useEffect(() => () => bodyGeometry.dispose(), [bodyGeometry]);
 
   useFrame((_, delta) => {
-    if (!animationActive.current) return;
+    if (!motion.active) return;
+    motion.begin();
     const { matrix, quaternion, euler, position, scale } = scratch;
-    let largestChange = 0;
     books.forEach((book, index) => {
       const transform = transforms[index];
       const hidden = book.id === selectedBookId;
       const targetOut = book.id === hoveredId ? 0.14 : highlights.has(book.id) ? 0.035 + (highlights.get(book.id) || 0) * 0.055 : 0;
-      const previousOut = outwards.current[index] || 0;
-      outwards.current[index] = THREE.MathUtils.damp(previousOut, targetOut, 10, delta);
-      largestChange = Math.max(largestChange, Math.abs(outwards.current[index] - previousOut));
-      position.copy(transform.position).addScaledVector(transform.front, outwards.current[index]);
+      if (!motion.update(index, targetOut, hidden, delta)) return;
+      position.copy(transform.position).addScaledVector(transform.front, motion.offsets[index]);
       quaternion.setFromEuler(euler.set(0, transform.rotationY, ancientLean(book.id), "YXZ"));
       const visibility = hidden ? 0.0001 : 1;
       scale.set(transform.width * visibility, book.placement.height * visibility, book.placement.depth * visibility);
@@ -633,8 +642,8 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       matrix.compose(position, quaternion, scale);
       labelRef.current?.setMatrixAt(index, matrix);
     });
-    if (bodyRef.current) bodyRef.current.instanceMatrix.needsUpdate = true;
-    if (labelRef.current) labelRef.current.instanceMatrix.needsUpdate = true;
+    motion.upload(bodyRef.current);
+    motion.upload(labelRef.current);
     if (instanceBoundsDirty.current && bodyRef.current && labelRef.current) {
       bodyRef.current.computeBoundingBox();
       bodyRef.current.computeBoundingSphere();
@@ -643,7 +652,6 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       instanceBoundsDirty.current = false;
       gl.domElement.dataset.bookBoundsWorld = world.id;
     }
-    if (largestChange < 0.00002) animationActive.current = false;
   });
 
   const bookForEvent = (event: ThreeEvent<PointerEvent>) => {
@@ -703,16 +711,6 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
     };
   }, [books, camera, gl.domElement, onSelectBook]);
 
-  useEffect(() => {
-    if (bodyRef.current) {
-      bodyRef.current.userData.bookIds = books.map((book) => book.id);
-      bodyRef.current.userData.bookIndexOffset = 0;
-    }
-    if (labelRef.current) {
-      labelRef.current.userData.bookIds = books.map((book) => book.id);
-      labelRef.current.userData.bookIndexOffset = 0;
-    }
-  }, [books, labelAtlas]);
 
   const selectedBook = books.find((book) => book.id === selectedBookId);
   return (
@@ -720,7 +718,7 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
       <instancedMesh
         ref={bodyRef}
         args={[bodyGeometry, undefined, books.length]}
-        userData={{ bookIds: books.map((book) => book.id), bookIndexOffset: 0 }}
+        userData={selection}
         frustumCulled={false}
         castShadow={quality === "cinematic"}
         receiveShadow
@@ -734,7 +732,7 @@ function BookCollection({ books, world, selectedBookId, quality, highlights, onS
           key={`${world.id}:${books.length}`}
           ref={labelRef}
           args={[labelAtlas.geometry, labelAtlas.material, books.length]}
-          userData={{ bookIds: books.map((book) => book.id), bookIndexOffset: 0 }}
+          userData={selection}
           frustumCulled={false}
           onPointerOver={handleOver}
           onPointerOut={handleOut}
@@ -1411,8 +1409,4 @@ function hashString(value: string) {
     hash = Math.imul(hash, 16777619);
   }
   return hash >>> 0;
-}
-
-function initialAutoQuality(): ResolvedQuality {
-  return document.documentElement.dataset.autoQuality === "balanced" ? "balanced" : "lite";
 }

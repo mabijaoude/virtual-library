@@ -1,11 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  resolveWorldModelLoadPlan,
+  resolveQuality, resolveWorldModelLoadPlan,
   WORLD_MODEL_UPGRADE_DELAY_MS
 } from "./loading";
 import { WORLDS } from "./registry";
 
 describe("world model loading", () => {
+  it("keeps Auto on the same image tier as the bootstrap and respects explicit quality", () => {
+    const dataset = { autoQuality: "lite" };
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    try {
+      expect(resolveQuality("auto")).toBe("lite");
+      expect(resolveQuality("cinematic")).toBe("cinematic");
+      dataset.autoQuality = "balanced";
+      expect(resolveQuality("auto")).toBe("balanced");
+      expect(resolveQuality("lite")).toBe("lite");
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("opens every room with its compact authored model", () => {
     for (const world of WORLDS) {
       const plan = resolveWorldModelLoadPlan(world, "balanced", false);

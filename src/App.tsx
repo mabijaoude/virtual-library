@@ -42,6 +42,7 @@ import { getWorld, WORLDS, worldCssVariables, type WorldId } from "./worlds/regi
 import type { Book, BookDetail, LibraryManifest, ResolvedBook, SceneMode, SearchCapabilities, SearchGroup, SearchMatch, SearchPassageHit, SnippetPart } from "./types";
 import type { ReaderLoadRequest } from "./components/Reader";
 import { beginRoomPerformance, finishRoomPerformance, markPerformance, measurePerformance, observeRoomWork, PERFORMANCE_MARKS } from "./performance";
+import { resolveQuality } from "./worlds/loading";
 import type { QualityPreference, SceneLoadProgress, WorldModule } from "./worlds/types";
 import {
   browserSearchDocuments,
@@ -261,7 +262,7 @@ export default function App() {
       setScenePhase("error");
     });
     return () => { current = false; };
-  }, [sceneEnabled, worldId, sceneRetry]);
+  }, [sceneEnabled, worldId, sceneRetry, qualityPreference]);
 
   useEffect(() => {
     if (!searching) {
@@ -690,6 +691,16 @@ export default function App() {
     setAtlasOpen(false);
   }
 
+  function changeQuality(next: QualityPreference) {
+    // Re-enter through the real presentation gate for a new model, map or
+    // effects tier. Changing the Auto setting within a tier is instantaneous.
+    if (sceneEnabled && sceneRequested && scenePhase !== "error" &&
+        resolveQuality(qualityPreference) !== resolveQuality(next)) {
+      beginSceneLoad();
+    }
+    setQualityPreference(next);
+  }
+
   function beginSceneLoad() {
     beginRoomPerformance();
     roomLoadStartedAtRef.current = performance.now();
@@ -852,7 +863,7 @@ export default function App() {
       )}
 
       {!PREVIEW_MODE && sceneEnabled && sceneRequested && !["preview", "ready", "error"].includes(scenePhase) && (
-        <WorldRevealGate key={`${world.id}:${sceneRetry}`} phase={scenePhase} progress={sceneProgress} world={world} />
+        <WorldRevealGate key={`${world.id}:${sceneRetry}:${resolveQuality(qualityPreference)}`} phase={scenePhase} progress={sceneProgress} world={world} />
       )}
       <div className="walk-reticle" aria-hidden="true" />
       {!PREVIEW_MODE && sceneInteractionEnabled && <MobileJoystick />}
@@ -1007,7 +1018,7 @@ export default function App() {
                 </footer>
                 <div className="display-preferences">
                   <label htmlFor="scene-quality">Visual quality</label>
-                  <select id="scene-quality" value={qualityPreference} onChange={(event) => setQualityPreference(event.target.value as QualityPreference)}>
+                  <select id="scene-quality" value={qualityPreference} onChange={(event) => changeQuality(event.target.value as QualityPreference)}>
                     <option value="auto">Auto — adapt to this device</option>
                     <option value="lite">Lite — conserve power</option>
                     <option value="balanced">Balanced</option>
