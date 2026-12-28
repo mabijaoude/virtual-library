@@ -62,6 +62,8 @@ const skyFinish: THREE.MeshBasicMaterial["onBeforeCompile"] = shader => {
 
 function HarborCyclorama({ backdrop }: { backdrop: THREE.Texture }) {
   const sky = useMemo(harborSky, []);
+  // This mesh owns the generated dome. The backdrop texture is shared.
+  useEffect(() => () => sky.dispose(), [sky]);
   return (
     <group name="Continuous Alexandrian harbor cyclorama" raycast={() => null}>
       <mesh geometry={sky} position={[0, 10.5, 0]} renderOrder={-4}>
