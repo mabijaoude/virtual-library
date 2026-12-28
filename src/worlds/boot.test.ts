@@ -70,6 +70,20 @@ describe("initial room preloads", () => {
     }
   });
 
+  it("loads shared plaster and metal maps once, including on the scroll cases", () => {
+    for (const [alias, shared] of [
+      ["paper-normal", "dome-plaster-normal"],
+      ["hardware-metal-normal", "shelf-metal-normal"],
+      ["hardware-metal-roughness", "shelf-metal-roughness"]
+    ]) {
+      const map = (name: string) => readFileSync("public/worlds/assets/materials/" + name + ".webp");
+      expect(map(alias).equals(map(shared))).toBe(true);
+    }
+    const urls = preloads("?world=alexandria").map(link => link.href);
+    expect(urls.filter(url => url.endsWith("dome-plaster-normal.webp"))).toHaveLength(1);
+    expect(urls.some(url => /hardware-metal|paper-normal/.test(url))).toBe(false);
+  });
+
   it("fetches only the active space sky", () => {
     for (const id of ["arkship", "lunar"]) {
       const urls = preloads("?world=" + id).map(link => link.href);

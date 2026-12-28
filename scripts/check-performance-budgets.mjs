@@ -1,6 +1,6 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 const root = process.cwd();
 const distRoot = path.join(root, "dist");
@@ -13,6 +13,7 @@ const limits = {
   sceneBootstrapGzip: 450_000,
   readerBootstrapGzip: 220_000,
   fallbackModelBytes: 2 * 1024 * 1024,
+  fallbackTransferBytes: 1024 * 1024,
   completeModelBytes: 12 * 1024 * 1024,
   completeRoomBytes: 16 * 1024 * 1024
 };
@@ -37,6 +38,18 @@ const rawModels = (await readdir(path.join(distRoot, "worlds", "assets", "models
 const liteModels = (await readdir(path.join(distRoot, "worlds", "assets", "models"))).filter((file) => file.endsWith("-lite.glb"));
 const largestLiteModel = Math.max(0, ...await Promise.all(liteModels.map(async (file) => (await stat(path.join(distRoot, "worlds", "assets", "models", file))).size)));
 const worldAssets = JSON.parse(await readFile(path.join(root, "public", "worlds", "world-assets.json"), "utf8"));
+// Check both delivery paths without relying on a particular HTTP server.
+let largestLiteTransfer = 0;
+for (const { fallback, complete } of Object.values(worldAssets.worlds)) {
+  for (const { model } of [fallback, complete]) {
+    const file = path.join(distRoot, model);
+    const [plain, packed] = await Promise.all([readFile(file), readFile(file + ".gz")]);
+    if (!gunzipSync(packed).equals(plain) || packed.length >= plain.length) {
+      throw new Error(`Invalid model transfer for ${model}`);
+    }
+    if (model === fallback.model) largestLiteTransfer = Math.max(largestLiteTransfer, packed.length);
+  }
+}
 const completeBundles = Object.values(worldAssets.worlds).map((world) => world.complete);
 const largestCompleteModel = Math.max(0, ...completeBundles.map((bundle) => bundle.modelBytes));
 const largestCompleteRoom = Math.max(0, ...completeBundles.map((bundle) => bundle.bytes));
@@ -49,6 +62,7 @@ const results = [
   budget("reader bootstrap graph gzip", readerGraphGzip, limits.readerBootstrapGzip),
   budget("initial styles gzip", styleGzip, limits.initialStyleGzip),
   budget("largest fallback world model", largestLiteModel, limits.fallbackModelBytes),
+  budget("largest fallback world transfer gzip", largestLiteTransfer, limits.fallbackTransferBytes),
   budget("largest complete world model", largestCompleteModel, limits.completeModelBytes),
   budget("largest complete room bundle", largestCompleteRoom, limits.completeRoomBytes),
   { label: "raw source models in dist", value: rawModels.length, limit: 0, pass: rawModels.length === 0 }

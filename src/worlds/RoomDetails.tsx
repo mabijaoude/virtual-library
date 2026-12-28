@@ -67,12 +67,13 @@ const FURNISHING_TEXTURE_URLS = {
   woodRoughness: "/worlds/assets/materials/shelf-wood-roughness.webp",
   leatherNormal: "/worlds/assets/materials/book-leather-normal.webp",
   leatherRoughness: "/worlds/assets/materials/book-leather-roughness.webp",
-  metalNormal: "/worlds/assets/materials/hardware-metal-normal.webp",
-  metalRoughness: "/worlds/assets/materials/hardware-metal-roughness.webp",
+  metalNormal: "/worlds/assets/materials/shelf-metal-normal.webp",
+  metalRoughness: "/worlds/assets/materials/shelf-metal-roughness.webp",
   marbleMap: "/worlds/assets/materials/marble-color.webp",
   marbleNormal: "/worlds/assets/materials/marble-normal.webp",
   marbleRoughness: "/worlds/assets/materials/marble-roughness.webp",
-  paperNormal: "/worlds/assets/materials/paper-normal.webp",
+  // The paper and plaster exports share the same Plaster001 normal.
+  paperNormal: "/worlds/assets/materials/dome-plaster-normal.webp",
   papyrusMap: "/worlds/assets/materials/alexandria-papyrus-color.webp",
   papyrusNormal: "/worlds/assets/materials/alexandria-papyrus-normal.webp",
   papyrusRoughness: "/worlds/assets/materials/alexandria-papyrus-roughness.webp"

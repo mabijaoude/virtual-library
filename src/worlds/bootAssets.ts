@@ -8,9 +8,9 @@ const colorNormal = (name: string) => [name + "-color", name + "-normal"];
 const surface = (name: string) => [...colorNormal(name), name + "-roughness"];
 const wood = "shelf-wood";
 const metal = "shelf-metal";
-const fittings = ["hardware-metal-normal", "hardware-metal-roughness"];
+const fittings = ["shelf-metal-normal", "shelf-metal-roughness"];
 const materials: Record<WorldId, string[]> = {
-  heritage: [...colorNormal(wood), "paper-normal"],
+  heritage: [...colorNormal(wood), "dome-plaster-normal"],
   gothic: [...surface(wood), ...surface("boundary-stone")],
   modern: [...colorNormal(wood), ...colorNormal(metal), ...surface("shelf-concrete"), ...surface("marble"), ...fittings],
   renaissance: [...surface(wood), ...surface("dome-plaster"), ...colorNormal("marble")],
@@ -19,12 +19,12 @@ const materials: Record<WorldId, string[]> = {
   lunar: [...colorNormal(metal), ...colorNormal("shelf-concrete"), fittings[0]],
   arkship: [...colorNormal(metal), fittings[0]],
   alexandria: [...surface(wood), ...surface("alexandria-papyrus"), ...surface("dome-plaster"),
-    ...colorNormal("marble"), ...fittings, "paper-normal"]
+    ...colorNormal("marble"), ...fittings]
 };
 
 export function bootAssets() {
   return Object.fromEntries(WORLDS.map(({ id, preview, assets, displayArtifact }) => {
-    const textures = [...materials[id]];
+    const textures = [...new Set(materials[id])];
     if (displayArtifact !== "scroll") textures.push("book-leather-normal", "book-leather-roughness");
     const views = [assets.backplate, assets.art].filter((url): url is string => Boolean(url));
     const lite = views.map(url => roomImage(url, "lite"));

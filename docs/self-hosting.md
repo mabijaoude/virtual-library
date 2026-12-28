@@ -67,6 +67,8 @@ A runtime bind mount into the Nginx container is not sufficient: new Markdown mu
 
 The image exposes HTTP on container port `80`. In production, place it behind a reverse proxy that provides HTTPS and a stable hostname. The supplied `nginx.conf` includes single-page-application fallback routes, content types, compression, and cache rules for generated assets.
 
+Keep the generated `.gz` files beside the originals. The supplied server selects them for clients that accept gzip, including the room models and lighting environments. Other static hosts can serve the originals at the same URLs. To enable the smaller transfers there, configure precompressed file negotiation with `Content-Encoding: gzip` and `Vary: Accept-Encoding`. Check that the hosting platform preserves the asset revision query string in its cache key.
+
 The clean build currently expects to be served at the root of a hostname or subdomain. Hosting under an arbitrary URL subpath requires corresponding Vite and asset-path changes.
 
 ## Deploy as a static site

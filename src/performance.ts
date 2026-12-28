@@ -10,7 +10,9 @@ let roomStages: Record<string, number> = {};
 let longTasks: Array<{ start: number; duration: number }> = [];
 
 export function observeRoomWork() {
-  if (!globalThis.PerformanceObserver?.supportedEntryTypes.includes("longtask")) return;
+  // Preserve later room switches after the default resource buffer fills.
+  performance.setResourceTimingBufferSize?.(1_000);
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes("longtask")) return;
   const observer = new PerformanceObserver((list) => {
     longTasks.push(...list.getEntries().map((entry) => ({ start: entry.startTime, duration: entry.duration })));
     longTasks = longTasks.slice(-120);
@@ -19,10 +21,13 @@ export function observeRoomWork() {
   return () => observer.disconnect();
 }
 
-export function beginRoomPerformance() {
-  roomStartedAt = performance.now();
+export function beginRoomPerformance(initialNavigation = false) {
+  // The compact model and textures can finish before React starts. Count
+  // those transfers on the first visit, but never on an in-app transition.
+  roomStartedAt = initialNavigation ? 0 : performance.now();
   roomStages = {};
   delete document.documentElement.dataset.roomProfile;
+  return roomStartedAt;
 }
 
 export function recordRoomStage(stage: string) {

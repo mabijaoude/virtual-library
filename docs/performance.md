@@ -18,11 +18,13 @@ In Auto the renderer measures frame times separately for each room. Smooth high-
 
 A diffuse light probe combines skylight with colour reflected by the room's main materials. Its nine spherical harmonic coefficients are calculated once per room and quality level. The light responds to surface orientation without an extra scene pass or texture download.
 
+The static build writes gzip copies of immutable JavaScript, styles, WebAssembly, room models and HDR environments beside their originals. The bundled server negotiates the encoding at the original URL. The byte budgets check that decompressing every model restores its exact original contents.
+
 Compact startup models keep 512px source resolution but use native WebP texture decoding to minimize both transfer and time-to-first-room. Complete models retain 1024px GPU-compressed KTX2 textures for steady-state visual quality and memory efficiency.
 
 Alexandria and the two space rooms render their Cinematic lighting and detailed models directly, without the screen-space effect chain. The full-model walkthrough produced saturated frames with that chain in the two space rooms; direct rendering follows Alexandria's existing policy. Procedural contact shading remains available in these rooms.
 
-The loading screen reports real aggregate progress for code, architecture, collection, and lighting stages. The document's `data-room-profile` records stage timings, resource totals, and observed main-thread long tasks for the current transition. It contains no book text or request URLs. These figures overlap and must not be added together as independent costs. Long-task entries arrive asynchronously, so this snapshot can omit work still executing in the presentation frame; use a browser performance trace for a complete CPU breakdown.
+On the initial visit, timing starts at navigation so that even early preloads count. Later room, quality and retry transitions start their own clock. The loading screen reports real aggregate progress for code, architecture, collection, and lighting stages. The document's `data-room-profile` records stage timings, resource totals, and observed main-thread long tasks for the current transition. It contains no book text or request URLs. These figures overlap and must not be added together as independent costs. Long-task entries arrive asynchronously, so this snapshot can omit work still executing in the presentation frame; use a browser performance trace for a complete CPU breakdown.
 
 The canvas exposes measured draw submissions across all passes, triangles, geometry/texture/program counts, frame-time p95, FPS, quality, model tier, renderer identity, and atlas telemetry. Steady-state sampling begins after presentation and excludes the first resumed frame. Profile only a visible, unoccluded test session and record the browser, GPU, viewport, cache state, and quality; background scheduling is not a production performance benchmark.
 
@@ -41,7 +43,7 @@ After a production build, run `pnpm perf:budget`. It rejects:
 - the scene bootstrap graph above 450 KB gzip;
 - the reader bootstrap graph above 220 KB gzip;
 - initial styles above 45 KB gzip;
-- a fallback world model above 2 MiB;
+- a compact world model above 2 MiB on disk or 1 MiB in its gzip form;
 - a complete world model above 12 MiB;
 - a complete room bundle above 16 MiB;
 - any Blender `.raw.glb` source model copied into `dist`.

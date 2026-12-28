@@ -35,8 +35,8 @@ jobs:
           docker run --detach --name virtual-library-smoke --publish 127.0.0.1:18080:80 virtual-library:ci
           curl --fail --silent --show-error --max-time 5 --retry 10 --retry-all-errors --retry-delay 1 --retry-max-time 30 http://127.0.0.1:18080/ > /tmp/library-index.html
           python3 - <<'PY'
-          import json
-          from urllib.request import urlopen
+          import gzip, json
+          from urllib.request import Request, urlopen
           base = 'http://127.0.0.1:18080'
           with urlopen(base + '/') as response:
               assert response.headers['X-Content-Type-Options'] == 'nosniff'
@@ -47,8 +47,16 @@ jobs:
               manifest = json.load(response)
           assert len(manifest['books']) == 1
           assert manifest['books'][0]['title'] == 'Start Here: Explore Your Virtual Library'
-          with urlopen(base + '/worlds/assets/models/modern-lite.glb') as response:
-              assert response.read(4) == b'glTF'
+          model = base + '/worlds/assets/models/modern-lite.glb'
+          with urlopen(Request(model, headers={'Accept-Encoding': 'identity'})) as response:
+              original = response.read()
+              assert original.startswith(b'glTF')
+          with urlopen(Request(model, headers={'Accept-Encoding': 'gzip'})) as response:
+              assert response.headers.get('Content-Encoding') == 'gzip'
+              assert 'accept-encoding' in response.headers.get('Vary', '').lower()
+              payload = response.read()
+              assert len(payload) <= 1024 * 1024
+              assert gzip.decompress(payload) == original
           with urlopen(base + '/PROJECT_LICENSE.txt') as response:
               assert 'MIT License' in response.read().decode()
           with urlopen(base + '/DEPENDENCY_LICENSES.json') as response:

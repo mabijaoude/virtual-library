@@ -1328,8 +1328,8 @@ function AntikytheraExhibit({ reducedMotion }: { reducedMotion: boolean }) {
     woodMap: "/worlds/assets/materials/shelf-wood-color.webp",
     woodNormal: "/worlds/assets/materials/shelf-wood-normal.webp",
     woodRoughness: "/worlds/assets/materials/shelf-wood-roughness.webp",
-    metalNormal: "/worlds/assets/materials/hardware-metal-normal.webp",
-    metalRoughness: "/worlds/assets/materials/hardware-metal-roughness.webp"
+    metalNormal: "/worlds/assets/materials/shelf-metal-normal.webp",
+    metalRoughness: "/worlds/assets/materials/shelf-metal-roughness.webp"
   }), []);
   const maps = useTexture(urls);
 

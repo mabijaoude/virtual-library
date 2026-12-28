@@ -175,7 +175,7 @@ export default function App() {
   const readerRequestRef = useRef<AbortController | undefined>(undefined);
   const readerRequestIdRef = useRef(0);
   const manifestCacheRef = useRef(new Map<string, LibraryManifest>());
-  const roomLoadStartedAtRef = useRef(performance.now());
+  const roomLoadStartedAtRef = useRef(0);
 
   useEffect(() => {
     document.title = edition.brand.name;
@@ -702,8 +702,8 @@ export default function App() {
   }
 
   function beginSceneLoad() {
-    beginRoomPerformance();
-    roomLoadStartedAtRef.current = performance.now();
+    const initialNavigation = sceneEnabled && !sceneRequested;
+    roomLoadStartedAtRef.current = beginRoomPerformance(initialNavigation);
     setSceneError(undefined);
     setSceneProgress(EMPTY_SCENE_PROGRESS);
     setScenePhase("loading-code");
