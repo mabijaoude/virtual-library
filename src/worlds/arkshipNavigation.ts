@@ -3,8 +3,10 @@ export const ARKSHIP_NAVIGATION_DESIGN = {
   transitionSeconds: 0.85,
   views: ["journey", "habitat", "community"],
   route: "07-A",
-  destination: "CYGNUS ARCHIVE",
-  arrivalWindow: "T-18D 06H"
+  origin: "Sol",
+  destination: "Epsilon Eridani",
+  station: "Cygnus Archive",
+  arrivalWindow: "18 days · 6 hours"
 } as const;
 
 export type ArkshipNavigationView = typeof ARKSHIP_NAVIGATION_DESIGN.views[number];

@@ -7,8 +7,8 @@ import { createRockShade } from "./polarShade";
 import { RoomClock } from "./roomTime";
 import { breccia, clearSurveyLane, ejecta, planetWeather, regolithLight, stationAxis, surveyDistance, surveyPosition } from "./polarSurvey";
 import { LunarSurveyRover } from "./LunarRover";
-import { cloudSurface, cloudVertex, dustLane, ringSurface, ringVertex, satelliteSurface, skyVertex } from "./arkshipSky";
-import { planetPosition, satellitePosition } from "./starboard";
+import { cloudSurface, cloudVertex, dustLane, flightFragment, flightVertex, ringSurface, ringVertex, skyVertex, starFragment, starVertex } from "./arkshipSky";
+import { planetPosition } from "./starboard";
 import { createLunarTerrain, createLunarTracks, createRegolithGrain, lunarSurfaceSampler } from "./lunarTerrain";
 
 const LUNAR_EXTERIOR_LAYER = 2;
@@ -23,11 +23,11 @@ const arkshipTextures = {
 };
 
 export const ARKSHIP_EXTERIOR_DESIGN = {
-  starCount: { lite: 720, balanced: 1650, cinematic: 3000 },
-  nearFieldCount: { lite: 88, balanced: 210, cinematic: 380 },
-  travelStreakCount: { lite: 18, balanced: 42, cinematic: 72 },
+  starCount: { lite: 2700, balanced: 5400, cinematic: 8600 },
+  nearFieldCount: { lite: 380, balanced: 860, cinematic: 1380 },
+  travelStreakCount: { lite: 48, balanced: 88, cinematic: 128 },
   travelPulseSeconds: 18,
-  travelPulseStrength: 1.1,
+  travelPulseStrength: .15,
   planetPassSeconds: 150,
   planetStartPhase: 0.5,
   planetSurfaceOpacity: 1,
@@ -309,7 +309,7 @@ const arkshipAtmosphereFragmentShader = `
   }
 `;
 
-export function DeepSpaceExterior({ world, quality, reducedMotion }: {
+export function DeepSpaceExterior({ world, quality }: {
   world: WorldDefinition;
   quality: ResolvedQuality;
   reducedMotion: boolean;
@@ -364,61 +364,29 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
       delete canvas.dataset.arkshipPlanetSegments;
     };
   }, [gl.domElement, quality]);
-  const starsRef = useRef<THREE.Points>(null);
-  const nearRef = useRef<THREE.Points>(null);
-  const streakRef = useRef<THREE.Mesh>(null);
+  const density = useThree(state => state.viewport.dpr);
+  const starUniforms = useMemo(() => ({ density: { value: density } }), [density]);
+  const planet = useMemo(() => ({ value: new THREE.Vector3(0, 25, -250) }), []);
+  const flights = useMemo(() => {
+    const spec = ARKSHIP_EXTERIOR_DESIGN;
+    const uniforms = (velocity: number) => ({
+      velocity: { value: velocity }, density: { value: density }, time, planet,
+      pulse: { value: spec.travelPulseStrength }, period: { value: spec.travelPulseSeconds }
+    });
+    return { motes: uniforms(spec.nearFieldSpeed), trails: uniforms(spec.travelStreakSpeed) };
+  }, [density, planet, time]);
   const planetRef = useRef<THREE.Group>(null);
-  const moonRef = useRef<THREE.Mesh>(null);
-  const satellite = useMemo(() => ({ value: satellitePosition(0, new THREE.Vector3()) }), []);
-  const moonUniforms = useMemo(() => ({ satellite }), [satellite]);
-  const clouds = useMemo(() => ({ satellite, bands: { value: maps.planet }, drift: { value: 0 } }), [satellite, maps.planet]);
+  const clouds = useMemo(() => ({ bands: { value: maps.planet }, drift: { value: 0 } }), [maps.planet]);
   const nebulaNear = useRef<THREE.Mesh>(null);
   const nebulaFar = useRef<THREE.Mesh>(null);
 
-  useFrame((_, frame) => {
+  useFrame(() => {
     const t = time.value;
-    const delta = reducedMotion ? 0 : Math.min(frame, .1);
-    const pulsePhase = (t % ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds) / ARKSHIP_EXTERIOR_DESIGN.travelPulseSeconds;
-    const pulse = 1 + Math.pow(Math.sin(pulsePhase * Math.PI), 8) * ARKSHIP_EXTERIOR_DESIGN.travelPulseStrength;
-    const position = nearRef.current?.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (position && delta > 0) {
-      for (let index = 0; index < position.count; index += 1) {
-        // The library is a midships observation gallery. Stars travel laterally
-        // across its side windows instead of rushing toward the camera like a
-        // forward cockpit view.
-        let x = position.getX(index) - delta * (ARKSHIP_EXTERIOR_DESIGN.nearFieldSpeed + (index % 9) * 0.62) * pulse;
-        if (x < -142) x = 142 + (index % 23) * 1.9;
-        position.setX(index, x);
-      }
-      position.needsUpdate = true;
-    }
-    const streakPosition = streakRef.current?.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (streakPosition && delta > 0) {
-      for (let index = 0; index < streakPosition.count / 6; index += 1) {
-        const firstVertex = index * 6;
-        const headX = streakPosition.getX(firstVertex);
-        const tailX = streakPosition.getX(firstVertex + 1);
-        const length = tailX - headX;
-        const offset = delta * (ARKSHIP_EXTERIOR_DESIGN.travelStreakSpeed + (index % 11) * 1.15) * pulse;
-        const nextTailX = tailX - offset;
-        const resetHeadX = nextTailX < -146 ? 146 + (index % 19) * 2.15 : null;
-        for (let vertex = 0; vertex < 6; vertex += 1) {
-          const relativeX = streakPosition.getX(firstVertex + vertex) - headX;
-          streakPosition.setX(firstVertex + vertex, resetHeadX === null ? headX + relativeX - offset : resetHeadX + Math.min(relativeX, length));
-        }
-      }
-      streakPosition.needsUpdate = true;
-    }
-    if (starsRef.current) {
-      starsRef.current.rotation.z = Math.sin(t * 0.011) * 0.004;
-      starsRef.current.rotation.y = Math.sin(t * 0.006) * 0.008;
-    }
     if (planetRef.current) {
       const design = ARKSHIP_EXTERIOR_DESIGN;
       planetPosition(t, design.planetPassSeconds, design.planetStartPhase, planetRef.current.position);
+      planet.value.copy(planetRef.current.position);
       clouds.drift.value = t * .002;
-      satellitePosition(t, satellite.value);
-      moonRef.current?.position.copy(satellite.value);
     }
     if (nebulaNear.current) nebulaNear.current.position.x = -34 + Math.sin(t * 0.018) * 18;
     if (nebulaFar.current) nebulaFar.current.position.x = 24 - Math.sin(t * 0.011) * 9;
@@ -430,14 +398,10 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
         <sphereGeometry args={[840, 48, 24]} />
         <shaderMaterial vertexShader={skyVertex} fragmentShader={dustLane} side={THREE.BackSide} depthWrite={false} toneMapped={false} />
       </mesh>
-      <points ref={starsRef} geometry={stars.geometry} frustumCulled={false} renderOrder={-6}>
-        <pointsMaterial vertexColors size={quality === "lite" ? 0.62 : quality === "balanced" ? 0.78 : 0.88} sizeAttenuation transparent opacity={0.96} depthWrite={false} fog={false} toneMapped={false} />
+      <points geometry={stars.geometry} frustumCulled={false} renderOrder={-6}>
+        <shaderMaterial uniforms={starUniforms} vertexShader={starVertex} fragmentShader={starFragment}
+          vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
-      {quality !== "lite" && (
-        <points geometry={stars.geometry} frustumCulled={false} renderOrder={-7}>
-          <pointsMaterial vertexColors size={quality === "cinematic" ? 1.72 : 1.42} sizeAttenuation transparent opacity={0.12} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} toneMapped={false} />
-        </points>
-      )}
       {quality !== "lite" && (
         <>
           <mesh ref={nebulaFar} position={[24, 12, -365]} renderOrder={-5}>
@@ -469,23 +433,24 @@ export function DeepSpaceExterior({ world, quality, reducedMotion }: {
           <ringGeometry args={[22, 30, ARKSHIP_EXTERIOR_DESIGN.ringSegments[quality]]} />
           <shaderMaterial vertexShader={ringVertex} fragmentShader={ringSurface} transparent side={THREE.DoubleSide} forceSinglePass depthWrite={false} toneMapped={false} />
         </mesh>
-        <mesh ref={moonRef} renderOrder={-3}>
-          <sphereGeometry args={[2.3, quality === "cinematic" ? 32 : 20, quality === "cinematic" ? 20 : 12]} />
-          <shaderMaterial vertexShader={cloudVertex} fragmentShader={satelliteSurface} uniforms={moonUniforms} toneMapped={false} />
-        </mesh>
+      </group>
+      {/* Keep the gallery's cool fill fixed to the hull as the planet recedes. */}
+      <group position={[0, 25, -250]} scale={1.48} rotation={[-.31, 0, -.22]}>
         <directionalLight position={[-42, 32, 28]} color="#b7d6ef" intensity={quality === "cinematic" ? 1.35 : 1.12} />
         <directionalLight position={[34, -12, 18]} color="#715c8e" intensity={0.32} />
       </group>
-      <mesh ref={streakRef} geometry={travelStreaks.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
-        <meshBasicMaterial vertexColors transparent opacity={quality === "lite" ? 0.38 : 0.54} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} toneMapped={false} />
+      <mesh geometry={travelStreaks.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
+        <shaderMaterial uniforms={flights.trails} defines={{ TRAIL: 1 }} vertexShader={flightVertex} fragmentShader={flightFragment}
+          vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
-      <points ref={nearRef} geometry={nearField.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
-        <pointsMaterial color="#c7e7f3" size={quality === "lite" ? 0.11 : quality === "balanced" ? 0.15 : 0.18} sizeAttenuation transparent opacity={0.78} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} toneMapped={false} />
+      <points geometry={nearField.geometry} frustumCulled={false} renderOrder={ARKSHIP_EXTERIOR_DESIGN.motionRenderOrder}>
+        <shaderMaterial uniforms={flights.motes} vertexShader={flightVertex} fragmentShader={flightFragment}
+          transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </points>
       <ArkshipExteriorHull world={world} />
       <mesh position={[-0.25, 3.25, -10.84]} renderOrder={1}>
         <planeGeometry args={[23.0, 4.92]} />
-        <meshPhysicalMaterial color="#6e9cb0" transparent opacity={0.07} roughness={0.07} metalness={0.04} clearcoat={1} clearcoatRoughness={0.04} depthWrite={false} side={THREE.DoubleSide} />
+        <meshPhysicalMaterial color="#6e9cb0" forceSinglePass transparent opacity={0.07} roughness={0.07} metalness={0.04} clearcoat={1} clearcoatRoughness={0.04} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
@@ -544,8 +509,11 @@ export function createStarField(seed: number, count: number, lunar: boolean) {
     positions[index * 3] = Math.sin(angle) * horizontal;
     positions[index * 3 + 1] = height * distance;
     positions[index * 3 + 2] = -Math.cos(angle) * horizontal;
-    const color = palette[Math.floor(random() * palette.length)].clone().multiplyScalar(0.7 + random() * 0.3);
-    color.toArray(colors, index * 3);
+    const color = palette[Math.floor(random() * palette.length)];
+    const intensity = .7 + random() * .3;
+    colors[index * 3] = color.r * intensity;
+    colors[index * 3 + 1] = color.g * intensity;
+    colors[index * 3 + 2] = color.b * intensity;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -558,9 +526,10 @@ function createNearField(seed: number, count: number) {
   const random = seededRandom(seed);
   const positions = new Float32Array(count * 3);
   for (let index = 0; index < count; index += 1) {
-    positions[index * 3] = (random() - 0.5) * 284;
-    positions[index * 3 + 1] = (random() - 0.5) * 22;
-    positions[index * 3 + 2] = -280 - random() * 125;
+    const distance = 85 + random() * 136;
+    positions[index * 3] = (random() - .5) * 4.9 * distance;
+    positions[index * 3 + 1] = (random() - .36) * .84 * distance;
+    positions[index * 3 + 2] = -distance;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -575,12 +544,12 @@ function createTravelStreaks(seed: number, count: number) {
   const cool = new THREE.Color("#8fd9f0");
   const warm = new THREE.Color("#f1d4a1");
   for (let index = 0; index < count; index += 1) {
-    const x = (random() - 0.5) * 292;
-    const y = (random() - 0.5) * 20;
-    const z = -276 - random() * 118;
-    const depth = THREE.MathUtils.clamp((-z - 276) / 118, 0, 1);
-    const length = THREE.MathUtils.lerp(2.8, 0.72, depth) * (0.72 + random() * 0.72);
-    const width = THREE.MathUtils.lerp(0.11, 0.025, depth) * (0.72 + random() * 0.5);
+    const depth = random();
+    const z = -100 - depth * 111;
+    const x = (random() - .5) * -4.9 * z;
+    const y = (random() - .33) * -.64 * z;
+    const length = THREE.MathUtils.lerp(1.08, .52, depth) * (.62 + random() * .88);
+    const width = THREE.MathUtils.lerp(.048, .028, depth) * (.72 + random() * .55);
     const color = cool.clone().lerp(warm, random() * 0.28).multiplyScalar(0.72 + random() * 0.28);
     const dimColor = color.clone().multiplyScalar(0.16);
     const offset = index * 18;

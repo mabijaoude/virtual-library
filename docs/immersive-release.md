@@ -21,7 +21,7 @@ Each room opens with its architecture, furnishings, shelf labels and collection 
 | Art Deco Athenaeum | Four clock faces read local time around the revolving register. The floor catches the chandelier light. Coffee and pull-chain lamps sit beside the chairs. |
 | Neon Foundry | Hot steel travels on paired tracks beyond the windows. Mill lights reflect on the rails while the copper separators vent steam. |
 | Lunar South Pole Archive | A survey rover follows the ridge with work lights, moving wheels and a ground shadow. A reflector tracks above the solar array. Clouds turn on Earth. |
-| Arkship Memory Gallery | A service tender passes the promenade under its own lights as a moon travels past the rings. The planet follows a continuous path. |
+| Arkship Memory Gallery | The passenger almanac charts a voyage from Sol to Epsilon Eridani. A courier overtakes the gallery and a ringed planet gives way to deep space. |
 | The Alexandrian Mouseion | Loaded quays, palms and mooring lines frame the colonnade. Sailboats disturb the water, a moored craft rocks and gulls wheel over the harbor. |
 
 The room models and animated details are original project work. The windows reuse the existing backplates. Exterior and lighting effects use procedural shaders and local geometry. The new Gothic lectern has a collision marker. Each case still has 70 book slots and clears its archive boxes or drawers at 35 books.

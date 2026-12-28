@@ -42,10 +42,11 @@ export function createArkshipNavigationTexture(view: ArkshipNavigationView, acti
   panel(1200, 122, 630, 382);
 
   if (view === "journey") {
-    text("OUR NEXT CHAPTER", 72, 159, 17, muted, 600);
-    text("Cygnus Archive", 72, 211, 46, ink, 600);
-    text("A shared home for the knowledge we carry.", 74, 244, 21, muted);
-    // An explanatory route diagram, rather than a piloting solution.
+    const trip = ARKSHIP_NAVIGATION_DESIGN;
+    text("INBOUND   /   FINAL APPROACH", 72, 159, 17, muted, 600);
+    text(`${trip.origin}   →   ${trip.destination}`, 72, 211, 46, ink, 600);
+    text("Starboard view   /   Epsilon Eridani b", 74, 244, 21, muted);
+    // This schematic covers the approach inside the destination system.
     for (let i = 0; i < 60; i++) dot(84 + ((i * 137) % 1040), 277 + ((i * 53) % 130), i % 9 ? 0.8 : 1.5, "#385765");
     c.strokeStyle = "#496570"; c.lineWidth = 2; c.setLineDash([5, 8]);
     c.beginPath(); c.moveTo(108, 367); c.bezierCurveTo(390, 367, 490, 296, 750, 320); c.bezierCurveTo(906, 334, 954, 327, 1080, 311); c.stroke(); c.setLineDash([]);
@@ -53,17 +54,17 @@ export function createArkshipNavigationTexture(view: ArkshipNavigationView, acti
     dot(108, 367, 5); dot(750, 320, 7, amber);
     c.strokeStyle = "#977b58"; c.lineWidth = 1; c.beginPath(); c.arc(750, 320, 17, 0, Math.PI * 2); c.stroke();
     text("YOU ARE HERE", 666, 285, 17, amber, 650);
-    text("LAST RELAY", 76, 412, 16, muted); text("CRUISE", 426, 412, 16, muted); text("ARRIVAL", 1000, 412, 16, muted);
+    text("OUTER RELAY", 76, 412, 16, muted); text("TRANSFER", 426, 412, 16, muted); text("DOCKING", 1000, 412, 16, muted);
     // The destination illustration is a ringed world, consistent with the view outside.
     const globe = c.createRadialGradient(1067, 290, 2, 1080, 311, 30);
     globe.addColorStop(0, "#84bccc"); globe.addColorStop(1, "#172d43");
     dot(1080, 311, 28, "#294b64"); c.fillStyle = globe; c.fill();
     c.strokeStyle = amber; c.lineWidth = 2; c.beginPath(); c.ellipse(1080, 311, 45, 12, -.25, 0, Math.PI * 2); c.stroke();
-    bar(76, 457, 1066, .684); text("CURRENT LEG  68.4% COMPLETE", 76, 488, 16, muted);
-    text("ROUTE 07-A  ·  SCHEMATIC", 866, 488, 15, muted);
+    bar(76, 457, 1066, .684); text("APPROACH  68.4% COMPLETE", 76, 488, 16, muted);
+    text(`ROUTE ${trip.route}  ·  SCHEMATIC`, 866, 488, 15, muted);
     text("EXPECTED ARRIVAL", 1232, 164, 18, muted, 600);
-    text("18 days · 6 hours", 1232, 215, 40, amber, 600);
-    text("Cygnus Archive / Lyra-9 orbit", 1232, 251, 22);
+    text(trip.arrivalWindow, 1232, 215, 40, amber, 600);
+    text(`${trip.station}   /   ${trip.destination} system`, 1232, 251, 22);
     line(1232, 276, 1798, 276);
     // This page stays still with reduced motion, so it also carries a useful
     // habitat and community overview without requiring a carousel transition.

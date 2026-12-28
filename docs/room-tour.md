@@ -10,7 +10,7 @@ The rooms are original interpretations. The references below informed specific a
 
 [![The observation deck with an illuminated transit circle and a ringed planet visible through the pressure windows.](images/arkship.jpg)](images/arkship.jpg)
 
-Follow the windows past the seats. The brass instrument slides across the sky as you walk, while the distant planet stays on its bearing. Look for the service tender as it passes the windows. The hull carries solar wings, small approach lights and a red tail marker. Look beyond it for a moon passing the rings. [ESA’s Automated Transfer Vehicle](https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/ATV/Automated_Transfer_Vehicle) informed the tender design. The deep window reveals and stowed shutters take their cue from [ESA’s Cupola observation module](https://www.esa.int/articles/about-us/directorates/human-and-robotic-exploration/low-earth-orbit/international-space-station/node-3-cupola/the-cupola-opens-its-seven-eyelids).
+Follow the windows past the seats. The ship has crossed from Sol into the Epsilon Eridani system. Look for the blue exhaust of a courier overtaking the gallery, then watch the rings slide astern against the distant stars. The passenger almanac shows the last leg to Cygnus Archive. [NASA’s entry for Epsilon Eridani b](https://science.nasa.gov/exoplanet-catalog/epsilon-eridani-b/) describes the real gas giant. The voyage, rings, traffic and station are imagined. The deep window reveals and stowed shutters take their cue from [ESA’s Cupola observation module](https://www.esa.int/articles/about-us/directorates/human-and-robotic-exploration/low-earth-orbit/international-space-station/node-3-cupola/the-cupola-opens-its-seven-eyelids).
 
 ## 2. Lunar South Pole Archive
 

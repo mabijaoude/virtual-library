@@ -289,9 +289,9 @@ function WorldModel({ world, url, quality, visible = true, onReady, onSettled, s
       object.receiveShadow = true;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       const clones = materials.map((material) => {
-        // A moving tender and stationary window guides can share a packed
-        // material. Do not let the first guide skip the tender's motion hook.
-        const key = `${material.uuid}:${normalizedName === "marble nave floor"}:${normalizedName.startsWith("tender ")}`;
+        // Keep moving spacecraft distinct from stationary fittings that
+        // may have been assigned the same packed finish by the optimizer.
+        const key = `${material.uuid}:${normalizedName === "marble nave floor"}:${normalizedName.startsWith("courier ")}`;
         const cached = materialClones.get(key);
         if (cached) return cached;
         const clone = material.clone();

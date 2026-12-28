@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { readModel } from "./test/decodedModel";
-import { planetPosition, satellitePosition, tenderPose, tenderSurfaces } from "./starboard";
+import { COURIER_CROSSING, COURIER_PERIOD, courierPose, planetPosition, promenadeSurfaces } from "./starboard";
 import { describe, expect, it } from "vitest";
 import { ARKSHIP_EXTERIOR_DESIGN, createStarField } from "./SpaceExteriors";
 
@@ -30,53 +30,55 @@ describe("Arkship observation sky", () => {
 });
 
 describe("Promenade navigation", () => {
-  it("stays continuous across the former wrap and keeps the satellite beyond the rings", () => {
+  it("leaves the planet astern on one continuous course", () => {
     const { planetPassSeconds, planetStartPhase } = ARKSHIP_EXTERIOR_DESIGN;
     const p = planetPosition(0, planetPassSeconds, planetStartPhase, new THREE.Vector3());
-    const next = new THREE.Vector3(), moon = new THREE.Vector3();
-    let maximum = 0, clearance = Infinity;
+    const next = new THREE.Vector3();
+    let maximum = 0;
     for (let i = 1; i <= 30000; i++) {
-      const t = i/30;
-      planetPosition(t,planetPassSeconds,planetStartPhase,next);
+      planetPosition(i / 30, planetPassSeconds, planetStartPhase, next);
       maximum = Math.max(maximum, p.distanceTo(next));
-      clearance = Math.min(clearance,satellitePosition(t,moon).length()-30-2.3);
+      if (next.x >= p.x || next.z >= p.z) throw new Error("Planet reversed course");
       p.copy(next);
     }
-    expect(maximum).toBeLessThan(.031);
-    expect(clearance).toBeGreaterThan(3);
-    expect(satellitePosition(0,moon).distanceTo(satellitePosition(132,next))).toBeLessThan(1e-9);
+    expect(maximum).toBeLessThan(.06);
+    expect(p.x).toBeLessThan(-900);
   });
 
-  it("keeps the tender latches aboard when packed with stationary optical guides", () => {
+  it("moves the courier without moving fittings with a shared finish", () => {
     const finish = new THREE.MeshStandardMaterial({ name: "Optical guides" });
     const guide = new THREE.Mesh();
     guide.name = "Optical_guides";
-    const latch = new THREE.Mesh();
-    latch.name = "Tender_latches";
-    latch.position.set(38,9,0);
-    expect(tenderSurfaces(finish, { value: 0 }, guide)).toBeUndefined();
-    const move = tenderSurfaces(finish.clone(), { value: 0 }, latch);
+    const ship = new THREE.Mesh();
+    ship.name = "Courier_ceramic";
+    ship.position.set(38, 9, 0);
+    expect(promenadeSurfaces(finish, { value: 0 }, guide)).toBeUndefined();
+    const move = promenadeSurfaces(finish.clone(), { value: 0 }, ship);
     expect(move).toBeTypeOf("function");
-    move?.(10.6);
-    expect(latch.position.x).toBeCloseTo(33.1);
+    move?.(COURIER_CROSSING);
+    expect(ship.position.x).toBeCloseTo(88);
+    expect(ship.position.z).toBeCloseTo(0);
     expect(guide.position.length()).toBe(0);
     expect(finish.fog).toBe(true);
   });
 
-  it.each(["lite","cinematic"] as const)("preserves the %s tender assembly and clears the hull for a full pass", async quality => {
-    const { surfaces } = await readModel("arkship",quality);
-    const parts = surfaces(name => name.startsWith("Tender "));
-    expect(parts.length).toBe(quality === "lite" ? 5 : 6);
-    const berth = new THREE.Vector3(38,9,0);
-    const local = new THREE.Box3().setFromPoints(parts.flat()).translate(berth.negate());
-    const angles = new THREE.Euler(), pose = new THREE.Matrix4(), envelope = new THREE.Box3();
-    for (let t=0;t<104;t+=.1) envelope.union(local.clone().applyMatrix4(tenderPose(t,pose,angles)));
-    expect(envelope.min.x).toBeGreaterThan(28);
-    expect(envelope.max.x).toBeLessThan(55);
-    expect(envelope.min.z).toBeLessThan(-26);
-    expect(envelope.max.z).toBeGreaterThan(26);
-    const front = tenderPose(0,pose,angles).toArray();
-    const lap = tenderPose(104,pose,angles).toArray();
-    front.forEach((entry,i)=>expect(lap[i]).toBeCloseTo(entry,8));
+  it.each(["lite", "cinematic"] as const)("keeps the %s courier above the hull and resets it beyond the far plane", async quality => {
+    const { surfaces } = await readModel("arkship", quality);
+    const parts = surfaces(name => name.startsWith("Courier "));
+    expect(parts.length).toBe(quality === "lite" ? 6 : 7);
+    expect(surfaces(name => name === "Courier plume")).toHaveLength(1);
+    expect(surfaces(name => name.startsWith("Tender "))).toHaveLength(0);
+    const local = new THREE.Box3().setFromPoints(parts.flat()).translate(new THREE.Vector3(-38, -9, 0));
+    const pose = new THREE.Matrix4();
+    const envelope = new THREE.Box3();
+    for (let t = 0; t < COURIER_PERIOD; t += .1) envelope.union(local.clone().applyMatrix4(courierPose(t, pose)));
+    expect(envelope.min.x).toBeGreaterThan(25);
+    const reset = COURIER_CROSSING + COURIER_PERIOD / 2;
+    expect(local.clone().applyMatrix4(courierPose(reset - .01, pose)).min.z).toBeGreaterThan(920);
+    expect(local.clone().applyMatrix4(courierPose(reset, pose)).max.z).toBeLessThan(-920);
+    const before = new THREE.Vector3().setFromMatrixPosition(courierPose(COURIER_CROSSING - 1, pose));
+    const after = new THREE.Vector3().setFromMatrixPosition(courierPose(COURIER_CROSSING + 1, pose));
+    const axis = new THREE.Vector3(0, 0, 1).transformDirection(pose);
+    expect(after.sub(before).normalize().dot(axis)).toBeCloseTo(1, 6);
   });
 });

@@ -1,5 +1,3 @@
-import { atmosphere } from "./atmosphere";
-
 // Sample a continuous celestial sphere. Project the dust lane onto a tangent
 // plane only inside its forward hemisphere, so neither side wall reveals a seam.
 export const skyVertex = `
@@ -44,6 +42,13 @@ export const dustLane = `
     vec3 tint = mix(vec3(.025,.16,.27), vec3(.27,.074,.18), smoothstep(.28,.76, f));
     vec3 sky = vec3(.0016,.003,.009) + tint * veil * extinction * (.06 + g*g*1.35);
     sky += vec3(.06,.105,.19) * pow(g, 5.) * veil;
+    // A distant warm pair in the star-forming band. Angular radii stay
+    // fixed while the observer moves along the gallery.
+    float a = length(d - normalize(vec3(-.384,.187,-1.)));
+    float b = length(d - normalize(vec3(-.373,.193,-1.)));
+    vec3 primary = vec3(1.,.75,.49);
+    sky += primary * (.000076/(.00024+a*a) + 1.4*exp(-a*275.));
+    sky += vec3(.6,.78,1.) * .73*exp(-b*310.);
     gl_FragColor = vec4(sky, 1.);
     #include <colorspace_fragment>
   }
@@ -78,7 +83,6 @@ const sunlight = `
 
 export const cloudSurface = `
   ${sunlight}
-  uniform vec3 satellite;
   uniform sampler2D bands;
   uniform float drift;
   varying vec2 st;
@@ -106,9 +110,7 @@ export const cloudSurface = `
     vec3 p = normal*18.;
     float crossing = -p.y/sun.y;
     float dusk = ringBands(length(p + sun*crossing))*step(0.,crossing);
-    vec3 delta = satellite - p;
-    float eclipse = 1. - smoothstep(1.52,2.74,length(delta - sun*max(0.,dot(delta,sun))));
-    surface *= (1.-.81*dusk)*(1.-.89*eclipse);
+    surface *= 1.-.81*dusk;
     surface += vec3(.08,.36,.71)*rim*(.2+day);
     gl_FragColor = vec4(surface, 1.);
     #include <colorspace_fragment>
@@ -138,21 +140,68 @@ export const ringSurface = `
   }
 `;
 
-export const satelliteSurface = `
-  ${atmosphere}
-  ${sunlight}
-  varying vec3 n, eye;
-  uniform vec3 satellite;
+// A fixed, distant star sphere and a separate layer of nearby particles.
+// Only the latter moves through the ship's frame. Fade the edges before
+// recycling a particle so no streak can jump across a side window.
+export const starVertex = `
+  uniform float density;
+  varying vec3 spectrum;
+  varying float radiance;
   void main() {
-    vec3 p = normalize(n);
-    vec3 sun = normalize(starDirection);
-    vec2 rock = p.xy*3.16 + p.z*vec2(1.42,2.71);
-    float crater = billows(rock*1.9);
-    float shadow = smoothstep(17.,19.,length(satellite+sun*max(0.,-dot(satellite,sun))));
-    float diffuse = max(0.,dot(p,sun));
-    vec3 surface = mix(vec3(.19,.171,.148),vec3(.78,.715,.65),crater);
-    surface *= vec3(.017,.029,.062) + diffuse * shadow;
-    gl_FragColor = vec4(surface,1.);
+    vec4 p = modelViewMatrix * vec4(position,1.);
+    float seed = fract(dot(position,vec3(.473, .729, .917)));
+    radiance = .12 + .88 * pow(seed,4.);
+    spectrum = color;
+    gl_Position = projectionMatrix*p;
+    gl_PointSize = density * (1.65 + 3.8 * pow(seed,9.));
+  }
+`;
+
+export const starFragment = `
+  varying vec3 spectrum;
+  varying float radiance;
+  void main() {
+    vec2 q = gl_PointCoord * 2. - 1.;
+    float r = dot(q,q);
+    float glow = exp(-r * 14.) + .26 * exp(-r * 3.6);
+    gl_FragColor = vec4(spectrum, radiance*glow);
+    #include <colorspace_fragment>
+  }
+`;
+
+export const flightVertex = `
+  uniform float time, velocity, period, pulse, density;
+  uniform vec3 planet;
+  varying float alpha;
+  varying vec3 tint;
+  void main() {
+    float spread = 2.45 * abs(position.z);
+    float seed = fract(abs(position.z) * .753);
+    float travel = velocity * (.85+.54*seed) * (time + pulse * sin(6.283185*time/period));
+    vec3 p = position;
+    p.x = mod(position.x - travel + spread, 2.*spread) - spread;
+    alpha = 1.-smoothstep(.58,.92,abs(p.x)/spread);
+    // Keep fast foreground specks off the dark disc as it recedes.
+    vec3 eye = (viewMatrix * modelMatrix * vec4(planet,1.)).xyz;
+    vec3 particle = (viewMatrix * modelMatrix * vec4(p,1.)).xyz;
+    alpha *= smoothstep(26.,37.,length(normalize(particle)-normalize(eye))*length(eye));
+    #ifdef TRAIL
+      tint = color;
+      alpha *= .53;
+    #else
+      tint = vec3(.55,.76,.94);
+      alpha *= .34 + .54*seed;
+      gl_PointSize = max(1., density*(.81+seed*.76));
+    #endif
+    gl_Position = projectionMatrix * vec4(particle,1.);
+  }
+`;
+
+export const flightFragment = `
+  varying float alpha;
+  varying vec3 tint;
+  void main() {
+    gl_FragColor = vec4(tint,alpha);
     #include <colorspace_fragment>
   }
 `;

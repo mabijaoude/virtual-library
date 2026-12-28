@@ -318,14 +318,14 @@
         "audioZones": [
           "arkship-reactor"
         ],
-        "bytes": 5107022,
-        "modelBytes": 3277340,
-        "contentHash": "e70a08b181712fc23742027532be811c2712c1086b4ed44c358dfd3cd0b8bf25",
-        "triangles": 67056,
-        "vertices": 108936,
-        "nodes": 82,
-        "materials": 27,
-        "drawCalls": 51,
+        "bytes": 5108070,
+        "modelBytes": 3278388,
+        "contentHash": "0ac6d0944da60987ace5fb2f487f994c72a92e38170da806086e8f7a6d45afd7",
+        "triangles": 67488,
+        "vertices": 109176,
+        "nodes": 83,
+        "materials": 28,
+        "drawCalls": 52,
         "validatorErrors": 0,
         "validatorWarnings": 22
       },
@@ -341,14 +341,14 @@
         "audioZones": [
           "arkship-reactor"
         ],
-        "bytes": 2513658,
-        "modelBytes": 683976,
-        "contentHash": "0b72cf224ca07a3604a02b82defd5820a2f0c754d8313abac2fe91a9d8d8ed39",
-        "triangles": 56440,
-        "vertices": 89437,
-        "nodes": 60,
-        "materials": 21,
-        "drawCalls": 32,
+        "bytes": 2520194,
+        "modelBytes": 690512,
+        "contentHash": "62723b0ecd8f71e4a7dde3147b1219f0f443172e548939311562d39897a3e785",
+        "triangles": 57304,
+        "vertices": 90445,
+        "nodes": 61,
+        "materials": 22,
+        "drawCalls": 33,
         "validatorErrors": 0,
         "validatorWarnings": 1
       }

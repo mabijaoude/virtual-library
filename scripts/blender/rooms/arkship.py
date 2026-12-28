@@ -18,7 +18,7 @@ def furnish(w):
     amber = w.batch("Pilot lamps", glow=(HONEY, 1.5))
     ice = w.batch("Light guides", glow=(ICE, 1.15))
     hardware = w.batch("Shutter hardware", 0.47, 0.38, detail=True)
-    service_tender(w)
+    archive_courier(w)
     docking_sill(w)
     pressure_fittings(w)
 
@@ -302,99 +302,107 @@ def pressure_fittings(w):
             alloy.box((10.148,.881,z+i*.086),(.023,.031,.048),BONE if i else BRASS)
 
 
-def service_tender(w):
-    """An uncrewed inspection tender station-keeping off the starboard side.
+def archive_courier(w):
+    """A long-range courier under thrust. The forward end is +Z.
 
-    It flies parallel to the gallery. The bright port-side service hatch
-    and the offset sensor head face the readers below the solar outriggers.
+    The ship is built in the starboard berth frame and flown as one rigid
+    assembly in the application. It carries sealed archive drums between
+    vessels under its own power, with no deployable solar panels.
     """
     c = Vector((38, 9, 0))
-    hull = w.batch("Tender blanket", .23, .46)
-    trim = w.batch("Tender foil", .46, .38)
-    dark = w.batch("Tender graphite", .29, .65)
-    glow = w.batch("Tender approach lamps", .08, .36, glow=("#8adffc", 2.9))
-    aft = w.batch("Tender tail markers", .13, .38, glow=("#ff5728", 2.26))
-    fine = w.batch("Tender latches", .38, .47, detail=True)
-    foil = "#c08a4b"
-    ceramic = "#dfded1"
-    carbon = "#273444"
-    navy = "#0c2036"
-    # Pressure vessel, ribbed thermal blanket, docking tunnel and petal ring.
-    hull.lathe(c, [(.526,-2.337),(.963,-1.917),(1.056,-1.637),(1.056,.558),
-                   (.94,.772),(.762,.83)], ceramic, 24, FRONT)
-    trim.lathe(c, [(.464,-2.66),(.49,-2.632),(.546,-2.556),(.546,-2.27)], foil,24,FRONT)
-    dark.lathe(c, [(.395,-2.709),(.391,-2.647)], carbon,24,FRONT)
-    trim.band(c-FRONT*2.692,.461,.099,.086,BONE,24,FRONT)
-    for i in range(6):
-        a = i*tau/6
-        n = RIGHT*cos(a) + UP*sin(a)
-        hull.beam(c+n*.458-FRONT*2.692,c+n*.53-FRONT*2.837,.16,.059,BONE,FRONT)
-    for k,z in enumerate((-1.611,-1.516,-.71,.043,.487)):
-        trim.band(c + FRONT*z, 1.065,.043,.083 if k else .13, foil if k<2 else BLUE,32,FRONT)
-    for i in range(12):
-        a = i*tau/12
-        n = RIGHT*cos(a) + UP*sin(a)
-        trim.beam(c+n*1.057-FRONT*1.49,c+n*1.057+FRONT*.52,.024,.027,BLUE,n)
-        if i%3 == 0:
-            p = c+n*1.162-FRONT*1.267
-            dark.box(p,(.266,.41,.526),carbon,(0,0,a))
-            for side in (-1,1):
-                q = p+FRONT*side*.124
-                trim.lathe(q, [(.104,.103),(.066,.158),(.103,.272)], foil,10,n)
-                dark.lathe(q, [(.081,.261),(.081,.28)], SEAL,10,n)
-            glow.box(p-FRONT*.28,(.15,.226,.06),ICE,(0,0,a))
-    for side in (-1,1):
-        normal = RIGHT*side
-        h = c + normal * 1.031 - FRONT*.322
-        dark.lathe(h, [(.446,-.18),(.448,.093),(.386,.12)],carbon,24,normal)
-        trim.band(h+normal*.119,.334,.081,.037,BRASS,24,normal)
-        hull.lathe(h, [(.277,.129),(.27,.144)],BONE,20,normal)
-        fine.box(h+normal*.174,(.061,.042,.28),SEAL)
-        for i in range(12):
-            a = i*tau/12
-            fine.lathe(h+(UP*cos(a)+FRONT*sin(a))*.414,[(.026,.082),(.026,.118)],BONE,6,normal)
-    # Equipment module, recessed radiators and a quartet of unlit bells.
-    dark.lathe(c, [(.76,.65),(.78,.926),(.951,1.),(.951,2.3),(.809,2.443)], carbon,16,FRONT)
-    for z in (.856,.975,2.187,2.325):
-        trim.band(c+FRONT*z, .955 if z>.9 else .815,.089,.101,foil,24,FRONT)
-    for i in range(8):
-        a = (i+.5)*tau/8
-        n = RIGHT*cos(a)+UP*sin(a)
-        p = c+n*.941+FRONT*1.628
-        hull.box(p,(.109,.589,.847),BLUE if i%2 else ceramic,(0,0,a))
-        for j in range(-2,3):
-            fine.box(p+n*.063+FRONT*j*.14,(.025,.482,.048),SEAL,(0,0,a))
-    for dx in (-1,1):
-        for dy in (-1,1):
-            q=c+RIGHT*dx*.377+UP*dy*.377+FRONT*2.378
-            trim.lathe(q,[(.205,0),(.154,.175),(.278,.552),(.221,.552),(.12,.17),(.147,0)],BLUE,16,FRONT,True)
-            dark.lathe(q,[(.184,.139),(.191,.218)],navy,16,FRONT)
-            aft.box(q+RIGHT*dx*.291,(.085,.118,.134),HONEY)
-    # Two fold-out wings. Cell breaks, silver frames and a slender bus bar
-    # across each bank keep the dark side readable against the star field.
-    for side in (-1,1):
-        s = c + FRONT*1.56
-        trim.lathe(s,[(.12,.84),(.12,1.412)],foil,12,UP*side)
-        hull.lathe(s,[(.224,1.083),(.217,1.326)],BONE,12,UP*side)
-        for bank in range(2):
-            p = s + UP*side*(2.04+bank*1.262)
-            dark.box(p,(.122,1.214,1.656),BLUE)
-            for col in range(4):
-                for row in range(3):
-                    for face in (-1,1):
-                        cell=p+UP*(row-1)*.397+FRONT*(col-1.5)*.401+RIGHT*face*.069
-                        dark.box(cell,(.035,.374,.372),[navy,"#17406a","#213951"][(bank+row+col)%3])
-            for i in (-1,1):
-                trim.box(p+UP*i*.607,(.181,.059,1.72),BONE)
-                trim.box(p+FRONT*i*.827,(.16,1.24,.049),BONE)
-            trim.box(p,(.18,1.24,.038),foil)
-        (glow if side>0 else aft).box(s+UP*3.968*side,(.216,.082,.27),BONE)
-    # Forward star tracker on a two-axis stirrup, pointed back at the hull.
-    p = c-UP*.854-RIGHT*.848-FRONT*1.876
-    trim.beam(c-UP*.57-RIGHT*.54-FRONT*1.691,p,.176,.157,BRASS)
-    hull.lathe(p, [(.227,-.112),(.235,.138),(.17,.231)], BONE,16,-RIGHT)
-    glow.lathe(p, [(.126,.232),(.102,.26)],ICE,16,-RIGHT)
+    hull = w.batch("Courier ceramic", .19, .41)
+    metal = w.batch("Courier collars", .49, .34)
+    dark = w.batch("Courier graphite", .31, .57)
+    burn = w.batch("Courier engine", .08, .36, glow=("#8adffc", 2.9))
+    lights = w.batch("Courier markers", .13, .38, glow=("#ff5728", 2.26))
+    fine = w.batch("Courier service lines", .38, .47, detail=True)
+    white, silver, carbon = "#ede7d6", "#91aab4", "#182937"
+    amber = "#e37f33"
 
+    # Blunt ceramic micrometeoroid shield, dark optical belt and a recessed
+    # navigation package. The close-set hoops cast thin lines across the hull.
+    hull.lathe(c, [(.828,2.02),(.929,2.24),(.949,3.26),(.808,3.71),
+                   (.629,4.17),(.432,4.52),(.289,4.68),(.197,4.74)], white, 32, FRONT)
+    dark.lathe(c, [(.932,3.32),(.867,3.57),(.804,3.75)], carbon, 32, FRONT)
+    metal.band(c+FRONT*3.32,.943,.043,.058,silver,32,FRONT)
+    metal.band(c+FRONT*3.724,.823,.039,.032,amber,32,FRONT)
+    metal.lathe(c, [(.194,4.73),(.199,4.81),(.114,4.85)], BLUE, 20, FRONT)
+    dark.lathe(c, [(.094,4.85),(.085,4.87)], SEAL, 20, FRONT)
+    for side in (-1,1):
+        normal = side*RIGHT
+        for z in (2.63, 2.91):
+            h = c + normal*.922 + FRONT*z
+            metal.band(h,.115,.036,.088,silver,14,normal)
+            dark.lathe(h,[(.103,-.008),(.098,.044)],carbon,16,normal)
+            burn.lathe(h,[(.067,.044),(.065,.05)],ICE,12,normal)
+        lamps = c + normal*.797 + FRONT*3.68
+        lights.box(lamps,(.043,.114,.08),amber)
+
+    # Two detachable cargo drums clasped to a central spine. Vary the
+    # collar widths and add a longitudinal instrument raceway.
+    dark.lathe(c,[(.61,-3.7),(.61,2.31)],carbon,20,FRONT)
+    for z0,finish in ((-.82,BONE),(.89,white)):
+        drum = c + FRONT*z0
+        hull.lathe(drum,[(.698,-.732),(1.04,-.603),(1.063,-.48),
+                         (1.063,.48),(1.04,.603),(.698,.732)],finish,24,FRONT)
+        for side in (-1,1):
+            metal.band(drum+FRONT*side*.541,1.066,.066,.128,amber if side==1 else BLUE,24,FRONT)
+        for i in range(8):
+            a = tau*i/8
+            n = RIGHT*cos(a)+UP*sin(a)
+            fine.beam(drum+n*1.06-FRONT*.495,drum+n*1.06+FRONT*.495,.043,.04,silver,n)
+    for i in range(4):
+        a = i*tau/4
+        n = RIGHT*cos(a)+UP*sin(a)
+        dark.beam(c+n*1.084-FRONT*1.97,c+n*1.084+FRONT*1.95,.145,.089,carbon,n)
+        metal.beam(c+n*1.103+FRONT*1.95,c+n*.908+FRONT*2.46,.153,.096,silver,n)
+        fine.beam(c+n*1.137-FRONT*1.84,c+n*1.137+FRONT*1.91,.037,.022,HONEY,n)
+    metal.band(c+FRONT*1.975,.847,.212,.27,BLUE,24,FRONT)
+
+    # Exposed thrust frame and two narrow, shrouded reaction-mass tanks.
+    metal.lathe(c,[(.847,-3.75),(.998,-3.33),(.998,-3.06),(.751,-2.81)],silver,24,FRONT)
+    hull.lathe(c,[(.84,-2.99),(.867,-2.13),(1.039,-1.91),(1.05,-1.69)],white,24,FRONT)
+    metal.band(c-FRONT*1.829,1.05,.069,.202,amber,24,FRONT)
+    for i in range(8):
+        a = tau*(i+.5)/8
+        n = RIGHT*cos(a) + UP*sin(a)
+        metal.beam(c+n*.948-FRONT*3.3,c+n*1.015-FRONT*1.8,.084,.152,BLUE,n)
+        fine.beam(c+n*.785-FRONT*3.69,c+n*.664-FRONT*4.32,.071,.082,BRASS,n)
+    for side in (-1,1):
+        q = c + UP*1.091*side
+        dark.box(q-FRONT*2.48,(.352,.609,1.512),carbon)
+        for z in (-3.066, -1.992):
+            metal.box(q-UP*side*.091+FRONT*z,(.489,.56,.118),silver)
+            metal.band(q+UP*.226*side+FRONT*z,.349,.027,.088,BLUE,16,FRONT)
+        hull.lathe(q+UP*.226*side,[(.247,-3.649),(.342,-3.427),(.343,-1.93),
+                   (.276,-1.46),(.083,-1.18)],BONE,16,FRONT)
+        metal.band(q+UP*.226*side-FRONT*3.244,.342,.054,.187,amber,16,FRONT)
+        lights.box(q+UP*.557*side-FRONT*2.98,(.14,.08,.152),amber)
+
+        # Inset the pressure regulator into a ceramic access panel.
+        n = RIGHT*side
+        port = c + n*1.048 - FRONT*.779
+        metal.band(port,.319,.081,.113,silver,20,n)
+        dark.lathe(port,[(.279,-.035),(.272,.061)],carbon,20,n)
+        hull.lathe(port,[(.223,.061),(.209,.091)],BONE,16,n)
+        fine.box(port+n*.11,(.046,.051,.293),SEAL)
+        fine.box(port+n*.11,(.048,.29,.05),SEAL)
+        for row in range(7):
+            z = .496 + row*.124
+            dark.box(c + n*1.055 + FRONT*z,(.055,.373,.066),carbon)
+            fine.box(c + n*1.087 + FRONT*z,(.027,.357,.027),BLUE)
+
+    # The drive has a hollow nozzle with a hot throat, a graphite lip and
+    # an emissive annulus. Its plume fades in the runtime vacuum shader.
+    dark.lathe(c,[(1.011,-5.36),(.932,-4.85),(.637,-4.09),(.614,-3.65),
+                  (.489,-3.64),(.535,-4.10),(.926,-5.36)],carbon,32,FRONT,True)
+    for z,r in ((-5.32,1.01),(-5.06,.97),(-4.45,.795),(-3.84,.624)):
+        metal.band(c+FRONT*z,r,.056,.086,BLUE,32,FRONT)
+    burn.lathe(c,[(.63,-4.38),(.586,-4.21)],ICE,24,FRONT)
+    burn.band(c-FRONT*5.34,.865,.132,.088,"#deffff",32,FRONT)
+    plasma = w.batch("Courier plume", .01, 1, glow=("#82d6ff", 1.6))
+    plasma.lathe(c,[(.026,-12.42),(.348,-8.1),(.538,-6.97),(.667,-5.89),
+                    (.779,-5.305)],ICE,24,FRONT)
 
 
 def docking_sill(w):
